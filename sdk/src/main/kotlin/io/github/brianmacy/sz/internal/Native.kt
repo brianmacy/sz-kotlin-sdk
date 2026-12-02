@@ -8,7 +8,7 @@ import io.github.brianmacy.sz.SzException
  *
  * Strings the engine returns pass through unchanged; an empty string means "none" (no info,
  * no redo record, end of an export). ID sets and record keys are passed as JSON. Every method
- * throws the [SzException] subclass that `szerrors.json` assigns to the native error.
+ * throws the [SzException] subclass of the error category libSz names for the native error.
  */
 internal object Native {
     /** The JNI library's name, as `System.loadLibrary` takes it. */
@@ -262,8 +262,14 @@ internal object Native {
 
     @JvmStatic external fun getFeature(featureId: Long): String
 
-    /** The `szerrors.json` class name of a native error code. */
-    @JvmStatic external fun classify(code: Long): String
+    /** The error category libSz names for a native error code (`SzError_getCategory`). */
+    @JvmStatic external fun errorCategory(code: Long): String
+
+    /**
+     * Every error category libSz names with its parent (`SzError_getCategories`):
+     * `{"categories":[{"name":"SzError","parent":null},...]}`, root first.
+     */
+    @JvmStatic external fun errorCategories(): String
 
     // Logging
     @JvmStatic external fun logRegister(

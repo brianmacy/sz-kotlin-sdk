@@ -25,7 +25,7 @@ entry points (the Java SDK's internal contract).
 | `sdk/.../sz/core` | `SzCore*` classes. |
 | `sdk/.../sz/internal` | `Native` (the JNI methods), `EnvironmentState` (lifecycle lock), `EngineWorkerPool`, `SzJson`, `ConfigComment`. |
 | `sdk/.../sz/models` | `@Serializable` response models. |
-| `native/` | The JNI crate; `build.rs` generates the error table from `szerrors.json` with sz-rust-sdk-ffi's generator. |
+| `native/` | The JNI crate; error categories come from libSz at run time (`SzError_getCategory`, through sz-rust-sdk-ffi). |
 | `test-support/` | Repository provisioning, truth set (shared by tests and examples). |
 | `examples/` | Example programs (`./gradlew :examples:run<Name>`). |
 | `tools/` | `GenerateFlags.kt`: `SzFlags.kt` from `szflags.json`. |
@@ -59,8 +59,11 @@ take `$CARGO`, else the first `cargo` on the build's PATH.
   v5 fixes the runtime settings for the life of the process (SENZ9814), so every
   test in a JVM uses the same runtime groups.
 - **The JNI crate holds no SDK policy**: lifecycle, defaults, null-for-none and
-  result shaping live in Kotlin. Errors cross as a `szerrors.json` class name,
-  code and message (`Native.raise`).
+  result shaping live in Kotlin. Errors cross as the libSz error category name,
+  code and message (`Native.raise`); `SzException.create` maps the name to its
+  class, walking the libSz category parents for an unknown one. Never copy
+  `szerrors.json` or a code table into this repo: a new libSz category needs
+  only its exception class (the categories test fails until it has one).
 - **`SzAsyncEngine` runs calls on its own worker threads**, never a coroutine
   dispatcher's shared pool: the engine keeps working state per OS thread.
   Every `SzEngine` method needs a `suspend` counterpart (a test checks).

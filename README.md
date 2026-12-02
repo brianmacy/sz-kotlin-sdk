@@ -139,7 +139,7 @@ way (`test-support/`).
 | `SzAsyncEngine` | Every engine method as a `suspend` function on a fixed pool of worker threads; exports and the redo queue as `Flow`. |
 | `SzLogging` | Native log callbacks, default output, format and level (`environment.getLogging()`). |
 | `SzFlags` | A value class over every flag in `szflags.json`; each method defaults to its `..._DEFAULT_FLAGS` (for getting started: production code should pass the flags it needs). |
-| `SzException` and subclasses | The C# exception hierarchy; native error codes are classified by `szerrors.json`. |
+| `SzException` and subclasses | The C# exception hierarchy plus the v5 session errors; a native error code takes the class of the error category libSz names for it (`SzError_getCategory`). |
 
 Names follow the C# SDK in Kotlin form: `AddRecord` → `addRecord`,
 `SzEntityDefaultFlags` → `SzFlags.ENTITY_DEFAULT_FLAGS`,
@@ -226,9 +226,11 @@ SQLite repository from the schema shipped with the runtime (with the `sqlite3`
 tool) and deletes it afterwards. Test classes run one at a time because the
 native engine is one per process. See [TEST_STANDARDS.md](TEST_STANDARDS.md).
 
-`SzFlags` is generated from the runtime's `szflags.json`; the JNI library's
-error table is generated from `szerrors.json` at build time, with the generator
-sz-rust-sdk uses (`sz-rust-sdk-ffi`):
+`SzFlags` is generated from the runtime's `szflags.json`. There is no error
+table: at run time libSz names each error code's category
+(`SzError_getCategory`), the SDK raises the exception class of that name, and a
+category without a class takes its nearest ancestor's (`SzError_getCategories`).
+A test checks that every category the runtime lists has a class.
 
 ```bash
 ./gradlew :tools:generateFlags

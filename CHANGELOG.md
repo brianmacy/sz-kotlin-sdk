@@ -28,9 +28,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   (`SzConfigurationException`). Changing only the repository groups is allowed.
 - `SzDiagnostic.purgeRepository(expectedRepositoryId)`: pass the `repositoryId`
   from `getRepositoryInfo()`; another ID is refused (SENZ9825).
-- Session errors (SENZ9818 session closed, 9819 session cap, 9820 close in call,
-  9824/9833 session faulted, 9832 destroy incomplete) are classified by the v5
-  `szerrors.json`, now bundled in `native/`.
+- Error classes come from libSz at run time: a native code takes the exception
+  class named by its error category (`SzError_getCategory`), and a category the
+  SDK has no class for takes its nearest ancestor's (`SzError_getCategories`).
+  The generated code table, `native/szerrors.json`, the sz-rust-sdk-ffi
+  `codegen` build dependency and CI's `szerrors.json` comparison are gone.
+  `SzException.classNameForErrorCode` returns the category name;
+  `SzException.categoryParents` lists the runtime's categories.
+- New session exceptions: `SzSessionClosedException` (9818),
+  `SzSessionCapReachedException` (9819, retryable), `SzCloseInCallException`
+  (9820), `SzSessionFaultedException` (9824, unrecoverable),
+  `SzDestroyIncompleteException` (9832, retryable) and
+  `SzCloseTimedOutException` (9833, retryable).
+- sz-rust-sdk `df9a1ce` and sz-rust-sdk-ffi `e4ae6a2`: the plain v5 C API names
+  (the 4.x C API is gone from libSz).
 - Logging runs on the v5 `libSzLogging` API; the SDK keeps its own refusal of
   sink changes inside a callback.
 - Tests: the native log messages they use are the v5 ones (the
@@ -50,7 +61,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `SzFlags` and `SzFlagUsageGroup`, generated from `szflags.json`
   (`./gradlew :tools:generateFlags`).
 - The `SzException` hierarchy of the C# SDK; native error codes are classified
-  by a table the JNI library generates from `szerrors.json` with sz-rust-sdk-ffi.
+  by the error category libSz names for them.
 - `SzAsyncEngine`: `suspend` functions on a fixed pool of worker threads;
   exports and the redo queue as `Flow`.
 - `kotlinx.serialization` models and typed overloads of the common calls.

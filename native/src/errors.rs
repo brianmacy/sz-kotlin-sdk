@@ -1,19 +1,17 @@
-//! Maps `sz_rust_sdk` errors to the `szerrors.json` class names the Kotlin side raises.
+//! Maps `sz_rust_sdk` errors to the error category names the Kotlin side raises.
+//!
+//! No code table lives here: a coded error's category is the name libSz gives its code
+//! (`SzError_getCategory`); Kotlin maps that name to its exception class, walking the libSz
+//! category parents (`SzError_getCategories`) for a name it does not know.
 
 use sz_rust_sdk::SzError;
+use sz_rust_sdk_ffi::helpers::error_category;
 
-#[allow(dead_code)] // CODES/ALL are part of the generated taxonomy; the bridge uses classify.
-mod generated {
-    include!(concat!(env!("OUT_DIR"), "/szerrors_generated.rs"));
-}
-
-pub use generated::{SzErrorCategory, classify};
-
-/// The class name the SDK raises for "the environment was destroyed" (not in `szerrors.json`).
+/// The class name the SDK raises for "the environment was destroyed" (not a libSz category).
 pub const ENVIRONMENT_DESTROYED: &str = "SzEnvironmentDestroyedError";
 
-/// A failure to report to Kotlin: a `szerrors.json` class name, the native error code if any,
-/// and the message.
+/// A failure to report to Kotlin: an error category name, the native error code if any, and the
+/// message.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Raised {
     pub class: &'static str,
@@ -63,16 +61,20 @@ fn class_of_variant(error: &SzError) -> &'static str {
         SzError::Unhandled(_) => "SzUnhandledError",
         SzError::UnknownDataSource(_) => "SzUnknownDataSourceError",
         SzError::EnvironmentDestroyed(_) => ENVIRONMENT_DESTROYED,
+        SzError::SessionClosed(_) => "SzSessionClosedError",
+        SzError::SessionCapReached(_) => "SzSessionCapReachedError",
+        SzError::SessionFaulted(_) => "SzSessionFaultedError",
+        SzError::CloseInCall(_) => "SzCloseInCallError",
         _ => "SzError",
     }
 }
 
-/// Describes an `sz_rust_sdk` error for Kotlin. A native code decides the class through the
-/// generated `szerrors.json` table, as in every Senzing SDK.
+/// Describes an `sz_rust_sdk` error for Kotlin. A native code's category is the one libSz names
+/// for it; an error without one takes the category of its `sz_rust_sdk` variant.
 pub fn describe(error: &SzError) -> Raised {
     let code = native_code(error);
-    let class = match code.and_then(|c| i32::try_from(c).ok()) {
-        Some(code) => classify(code).as_class_str(),
+    let class = match code {
+        Some(code) => error_category(code),
         None => class_of_variant(error),
     };
     let message = match error {
@@ -89,6 +91,7 @@ pub fn describe(error: &SzError) -> Raised {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use sz_rust_sdk::ErrorContext;
 
     #[test]
     fn test_wrapped_code_parses_the_trailing_code() {
@@ -102,7 +105,7 @@ mod tests {
     }
 
     #[test]
-    fn test_coded_errors_classify_by_table() {
+    fn test_coded_errors_take_the_libsz_category() {
         let raised = describe(&SzError::from_code_with_message(
             33,
             sz_rust_sdk::SzComponent::Engine,
@@ -114,6 +117,14 @@ mod tests {
         ));
         assert_eq!(wrapped.class, "SzNotFoundError");
         assert_eq!(wrapped.code, Some(33));
+        let close_timed_out = describe(&SzError::from_code_with_message(
+            9833,
+            sz_rust_sdk::SzComponent::Session,
+        ));
+        assert_eq!(close_timed_out.class, "SzCloseTimedOutError");
+        assert_eq!(close_timed_out.code, Some(9833));
+        let unknown = describe(&SzError::unrecoverable("gone (code: 999999)"));
+        assert_eq!(unknown.class, "SzError");
     }
 
     #[test]
@@ -143,6 +154,22 @@ mod tests {
                 "SzUnknownDataSourceError",
             ),
             (SzError::environment_destroyed("x"), ENVIRONMENT_DESTROYED),
+            (
+                SzError::SessionClosed(ErrorContext::new("x")),
+                "SzSessionClosedError",
+            ),
+            (
+                SzError::SessionCapReached(ErrorContext::new("x")),
+                "SzSessionCapReachedError",
+            ),
+            (
+                SzError::SessionFaulted(ErrorContext::new("x")),
+                "SzSessionFaultedError",
+            ),
+            (
+                SzError::CloseInCall(ErrorContext::new("x")),
+                "SzCloseInCallError",
+            ),
             (SzError::unknown("x"), "SzError"),
             (SzError::ffi("x"), "SzError"),
         ];

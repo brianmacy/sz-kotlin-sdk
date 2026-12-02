@@ -17,12 +17,9 @@ jni = "0.22"
 serde = "1"
 serde_json = "1"
 # Pinned to full commit SHAs; the tag is a human-readable marker only.
-sz-rust-sdk = { git = "https://github.com/brianmacy/sz-rust-sdk", rev = "2cb9dc816d2f30a0f0a126077bc5d44ef95ea2ab" } # bem_v5_sessions: Senzing v5 session API (brianmacy/sz-rust-sdk#64)
-
-[build-dependencies]
-# The same generator sz-rust-sdk uses: szerrors.json -> SzErrorCategory + classify(code).
-# The same rev the pinned sz-rust-sdk uses; codegen only (no FFI bindings in a build script).
-sz-rust-sdk-ffi = { git = "https://github.com/brianmacy/sz-rust-sdk-ffi", rev = "61cd793894f122360895a6725a7d4e2d32f4de85", default-features = false, features = ["codegen"] } # v5 session bindings (bem_v5_sessions)
+sz-rust-sdk = { git = "https://github.com/brianmacy/sz-rust-sdk", rev = "df9a1ce083679c956b559708eaad17f606ab5cea" } # bem_v5_sessions: Senzing v5 session API, libSz error categories (brianmacy/sz-rust-sdk#64)
+# The same rev the pinned sz-rust-sdk uses: SzError_getCategory / SzError_getCategories.
+sz-rust-sdk-ffi = { git = "https://github.com/brianmacy/sz-rust-sdk-ffi", rev = "e4ae6a2579ad1e07cfa57821ada2f736950ee3c7" } # plain v5 C API + error categories (bem_v5_sessions)
 
 [profile.release]
 lto = "thin"
