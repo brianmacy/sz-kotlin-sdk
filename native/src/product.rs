@@ -1,7 +1,7 @@
 //! `SzProduct`, `SzDiagnostic` and error-taxonomy native methods.
 
-use crate::bridge::{Outcome, new_string, run};
-use crate::environment::current;
+use crate::bridge::{Outcome, new_string, run, string};
+use crate::environment::{current, diagnostic};
 use crate::errors::classify;
 use jni::objects::{JClass, JString};
 use jni::sys::jlong;
@@ -16,10 +16,6 @@ fn text<'local>(
         let result = body(env)?;
         new_string(env, &result)
     })
-}
-
-fn diagnostic() -> Outcome<Box<dyn SzDiagnostic>> {
-    Ok(current()?.get_diagnostic()?)
 }
 
 #[unsafe(no_mangle)]
@@ -63,8 +59,12 @@ pub extern "system" fn Java_io_github_brianmacy_sz_internal_Native_checkReposito
 pub extern "system" fn Java_io_github_brianmacy_sz_internal_Native_purgeRepository<'local>(
     mut env: EnvUnowned<'local>,
     _class: JClass<'local>,
+    expected_repository_id: JString<'local>,
 ) {
-    run(&mut env, |_| Ok(diagnostic()?.purge_repository()?))
+    run(&mut env, |env| {
+        let expected_repository_id = string(env, &expected_repository_id)?;
+        Ok(diagnostic()?.purge_repository(&expected_repository_id)?)
+    })
 }
 
 #[unsafe(no_mangle)]

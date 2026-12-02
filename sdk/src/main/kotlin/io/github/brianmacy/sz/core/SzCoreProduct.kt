@@ -23,7 +23,7 @@ public class SzCoreDiagnostic internal constructor(
     override fun checkRepositoryPerformance(secondsToRun: Int): String =
         state.execute { Native.checkRepositoryPerformance(secondsToRun.toLong()) }
 
-    override fun purgeRepository(): Unit = state.execute { Native.purgeRepository() }
+    override fun purgeRepository(expectedRepositoryId: String): Unit = state.execute { Native.purgeRepository(expectedRepositoryId) }
 
     override fun getFeature(featureId: Long): String = state.execute { Native.getFeature(featureId) }
 }

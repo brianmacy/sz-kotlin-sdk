@@ -4,7 +4,7 @@ Guidance for Claude Code when working in this repository.
 
 ## What this is
 
-`sz-kotlin-sdk` is an unofficial Kotlin SDK for Senzing V4, for the JVM and
+`sz-kotlin-sdk` is an unofficial Kotlin SDK for Senzing v5 (the session API), for the JVM and
 Android. It follows the C# SDK's object model with Kotlin naming, and its shape
 matches sz-swift-sdk. [docs/api-mapping.md](docs/api-mapping.md) is the C# to
 Kotlin contract. The repository is public: no internal details, unreleased
@@ -54,7 +54,10 @@ take `$CARGO`, else the first `cargo` on the build's PATH.
   `destroy()` takes it exclusively. A call from inside an SDK call (a log
   callback) throws instead of deadlocking; `destroy()` from there is deferred.
 - **One environment per process**: `SzCoreEnvironment` enforces it, and the JNI
-  crate keeps the one `SzEnvironmentCore`.
+  crate keeps the one `SzEnvironmentCore` and the one session it opened.
+  Kotlin splits the settings into runtime and session groups (`SettingsTiers`).
+  v5 fixes the runtime settings for the life of the process (SENZ9814), so every
+  test in a JVM uses the same runtime groups.
 - **The JNI crate holds no SDK policy**: lifecycle, defaults, null-for-none and
   result shaping live in Kotlin. Errors cross as a `szerrors.json` class name,
   code and message (`Native.raise`).

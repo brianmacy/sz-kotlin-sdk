@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/brianmacy/sz-kotlin-sdk/actions/workflows/ci.yml/badge.svg)](https://github.com/brianmacy/sz-kotlin-sdk/actions/workflows/ci.yml)
 
-An idiomatic Kotlin SDK for [Senzing](https://senzing.com) V4 entity resolution,
+An idiomatic Kotlin SDK for [Senzing](https://senzing.com) v5 entity resolution,
 for the JVM (macOS and Linux) and Android. It follows the object model of the
 official C# SDK (`SzEnvironment` → `SzEngine`, `SzConfigManager`, `SzConfig`,
 `SzDiagnostic`, `SzProduct`), like its siblings
@@ -26,7 +26,7 @@ binds only its public C API: Kotlin calls a small Rust JNI library
 |---|---|
 | JDK | 17 or later |
 | Kotlin | 2.4 |
-| Senzing | 4.5 or later, installed separately |
+| Senzing | 5.0 or later (the v5 session API), installed separately |
 | macOS | Apple silicon, the Senzing Homebrew cask |
 | Linux | x86-64 or arm64 with the Senzing apt packages (CI: Ubuntu 24.04 arm64) |
 | Android | 13 (API 33) or later, arm64-v8a, with an Android `libSz.so` you provide: see [Android](#android) |
@@ -109,7 +109,11 @@ fun main() {
 }
 ```
 
-`SENZING_ENGINE_CONFIGURATION_JSON` holds the engine settings. On Linux:
+`SENZING_ENGINE_CONFIGURATION_JSON` holds the engine settings. The environment
+splits them: the runtime groups (`PIPELINE`, ...) start the process's runtime,
+and the repository groups (`SQL`, `HYBRID`, `DATA_ENCRYPTION`, `ER`, `LDR`,
+`STORE`) open the environment's one session on the repository. The runtime
+groups are fixed for the life of the process. On Linux:
 
 ```json
 {"PIPELINE":{"CONFIGPATH":"/etc/opt/senzing","RESOURCEPATH":"/opt/senzing/er/resources",

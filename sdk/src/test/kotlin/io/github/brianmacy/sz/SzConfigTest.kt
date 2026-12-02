@@ -6,6 +6,9 @@ import io.github.brianmacy.sz.models.SzDataSourceRegistry
 import io.github.brianmacy.sz.models.SzLicenseInfo
 import io.github.brianmacy.sz.models.SzVersionInfo
 import io.github.brianmacy.sz.testsupport.TestRepository
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -167,7 +170,17 @@ class SzConfigTest {
             assertTrue(Regex("\"LIB_FEAT_(ID|REF)\":1\\b").containsMatchIn(feature), feature)
             assertTrue(feature.contains("\"FTYPE_CODE\":\"NAME\""), feature)
             assertFailsWith<SzException> { diagnostic.getFeature(-5L) }
-            diagnostic.purgeRepository()
+            val repositoryId =
+                Json
+                    .parseToJsonElement(info)
+                    .jsonObject
+                    .getValue("repositoryId")
+                    .jsonPrimitive.content
+            // Another repository's ID is refused (SENZ9825), and nothing is purged.
+            val refused = assertFailsWith<SzException> { diagnostic.purgeRepository(repositoryId + "-other") }
+            assertEquals(9825L, refused.errorCode, refused.toString())
+            fixture.engine.getEntity("CUSTOMERS", "1001")
+            diagnostic.purgeRepository(repositoryId)
             assertFailsWith<SzNotFoundException> { fixture.engine.getEntity("CUSTOMERS", "1001") }
         }
     }

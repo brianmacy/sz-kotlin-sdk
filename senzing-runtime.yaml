@@ -6,5 +6,6 @@ candidates:
   - /opt/homebrew/opt/senzing/runtime/er
   - /usr/local/opt/senzing/runtime/er
   - /opt/senzing/er
-# A runtime is recognized by this file under its directory.
-marker: sdk/c/libSz.h
+# A runtime is recognized by this file under its directory: the v5 session API header, so a
+# 4.x runtime (no sessions) is not picked up.
+marker: sdk/c/libSzSession.h

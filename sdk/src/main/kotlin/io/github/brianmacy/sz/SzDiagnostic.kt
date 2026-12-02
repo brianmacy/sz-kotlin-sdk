@@ -11,9 +11,11 @@ public interface SzDiagnostic {
     /**
      * Deletes all entity and record data from the repository.
      *
-     * Irreversible. Intended for tests and demonstrations.
+     * Irreversible. Intended for tests and demonstrations. [expectedRepositoryId] is the
+     * `repositoryId` from [getRepositoryInfo]: the engine refuses the purge (SENZ9825) when the
+     * session's repository has another ID, so a purge cannot reach the wrong repository.
      */
-    public fun purgeRepository()
+    public fun purgeRepository(expectedRepositoryId: String)
 
     /**
      * Returns the details of a feature as JSON (an unsupported, undocumented native function,

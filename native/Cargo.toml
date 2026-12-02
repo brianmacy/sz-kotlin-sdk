@@ -17,12 +17,12 @@ jni = "0.22"
 serde = "1"
 serde_json = "1"
 # Pinned to full commit SHAs; the tag is a human-readable marker only.
-sz-rust-sdk = { git = "https://github.com/brianmacy/sz-rust-sdk", rev = "e3f469e6b3cfdc3e3066b1fadcf323839e6bcda5" } # main: v4.5.0 + config-ID init, 4.5.0 szerrors.json (brianmacy/sz-rust-sdk#63)
+sz-rust-sdk = { git = "https://github.com/brianmacy/sz-rust-sdk", rev = "2cb9dc816d2f30a0f0a126077bc5d44ef95ea2ab" } # bem_v5_sessions: Senzing v5 session API (brianmacy/sz-rust-sdk#64)
 
 [build-dependencies]
 # The same generator sz-rust-sdk uses: szerrors.json -> SzErrorCategory + classify(code).
-# The same rev sz-rust-sdk v4.5.0 pins; codegen only (no FFI bindings in a build script).
-sz-rust-sdk-ffi = { git = "https://github.com/brianmacy/sz-rust-sdk-ffi", rev = "f2f36719325d230abe09e4df1b87a5846183c5ac", default-features = false, features = ["codegen"] } # v0.1.1 + logging
+# The same rev the pinned sz-rust-sdk uses; codegen only (no FFI bindings in a build script).
+sz-rust-sdk-ffi = { git = "https://github.com/brianmacy/sz-rust-sdk-ffi", rev = "61cd793894f122360895a6725a7d4e2d32f4de85", default-features = false, features = ["codegen"] } # v5 session bindings (bem_v5_sessions)
 
 [profile.release]
 lto = "thin"
