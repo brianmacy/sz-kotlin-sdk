@@ -42,6 +42,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `SzCloseTimedOutException` (9833, retryable).
 - sz-rust-sdk `df9a1ce` and sz-rust-sdk-ffi `e4ae6a2`: the plain v5 C API names
   (the 4.x C API is gone from libSz).
+- sz-rust-sdk `e7fb194` (`SzSession::close()` returns `SzSessionCloseError`;
+  the bridge only destroys the environment, so it is unchanged).
 - Logging runs on the v5 `libSzLogging` API; the SDK keeps its own refusal of
   sink changes inside a callback.
 - Tests: the native log messages they use are the v5 ones (the
