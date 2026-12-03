@@ -44,6 +44,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   (the 4.x C API is gone from libSz).
 - sz-rust-sdk `e7fb194` (`SzSession::close()` returns `SzSessionCloseError`;
   the bridge only destroys the environment, so it is unchanged).
+- sz-rust-sdk `98c094a` (`SzSessionCache`, sessions track calls in flight and
+  faults, no cross-repository checks (SENZ9826 removed)); sz-rust-sdk-ffi stays
+  `e4ae6a2`, the rev that commit uses.
 - Logging runs on the v5 `libSzLogging` API; the SDK keeps its own refusal of
   sink changes inside a callback.
 - Tests: the native log messages they use are the v5 ones (the
