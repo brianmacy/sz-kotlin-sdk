@@ -6,6 +6,54 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed (breaking: Senzing v5 sessions)
+
+- The SDK runs on the Senzing v5 session API through sz-rust-sdk
+  `bem_v5_sessions` (brianmacy/sz-rust-sdk#64) and its sz-rust-sdk-ffi rev; a
+  4.x runtime is no longer supported (`senzing-runtime.yaml` now recognizes a
+  runtime by `sdk/c/libSzSession.h`).
+- `SzCoreEnvironment` is one session: creating it starts the runtime with the
+  settings' runtime groups (`PIPELINE`, `LOGGING`, ...) and opens one session,
+  named by `instanceName`, on the repository in the settings' repository groups
+  (`SQL`, `HYBRID`, `DATA_ENCRYPTION`, `ER`, `LDR`, `STORE`). The settings stay
+  one JSON document; the SDK splits it. The engine, configuration manager,
+  diagnostic, `getActiveConfigId` and `reinitialize` run on the session.
+- Creation fails at once (and leaves nothing active) when the runtime does not
+  start or the session does not open: an unregistered `configId` or an
+  unopenable repository is reported by the constructor, not by the first
+  `getEngine()` / `getDiagnostic()`. Settings that are not a JSON object throw
+  `SzBadInputException`.
+- The runtime settings are fixed for the life of the process: a later
+  environment with other runtime groups fails with SENZ9814
+  (`SzConfigurationException`). Changing only the repository groups is allowed.
+- `SzDiagnostic.purgeRepository(expectedRepositoryId)`: pass the `repositoryId`
+  from `getRepositoryInfo()`; another ID is refused (SENZ9825).
+- Error classes come from libSz at run time: a native code takes the exception
+  class named by its error category (`SzError_getCategory`), and a category the
+  SDK has no class for takes its nearest ancestor's (`SzError_getCategories`).
+  The generated code table, `native/szerrors.json`, the sz-rust-sdk-ffi
+  `codegen` build dependency and CI's `szerrors.json` comparison are gone.
+  `SzException.classNameForErrorCode` returns the category name;
+  `SzException.categoryParents` lists the runtime's categories.
+- New session exceptions: `SzSessionClosedException` (9818),
+  `SzSessionCapReachedException` (9819, retryable), `SzCloseInCallException`
+  (9820), `SzSessionFaultedException` (9824, unrecoverable),
+  `SzDestroyIncompleteException` (9832, retryable) and
+  `SzCloseTimedOutException` (9833, retryable).
+- sz-rust-sdk `df9a1ce` and sz-rust-sdk-ffi `e4ae6a2`: the plain v5 C API names
+  (the 4.x C API is gone from libSz).
+- sz-rust-sdk `e7fb194` (`SzSession::close()` returns `SzSessionCloseError`;
+  the bridge only destroys the environment, so it is unchanged).
+- sz-rust-sdk `98c094a` (`SzSessionCache`, sessions track calls in flight and
+  faults, no cross-repository checks (SENZ9826 removed)); sz-rust-sdk-ffi stays
+  `e4ae6a2`, the rev that commit uses.
+- Logging runs on the v5 `libSzLogging` API; the SDK keeps its own refusal of
+  sink changes inside a callback.
+- Tests: the native log messages they use are the v5 ones (the
+  `SzLogging_setDefaultOutput` failure, the session-open database failure, the
+  verbose `SzEnvironment_init` trace, configuration loading on the first engine
+  call).
+
 ### Added
 
 - The Kotlin SDK at parity with sz-swift-sdk: `SzCoreEnvironment`, `SzEngine`,
@@ -18,7 +66,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `SzFlags` and `SzFlagUsageGroup`, generated from `szflags.json`
   (`./gradlew :tools:generateFlags`).
 - The `SzException` hierarchy of the C# SDK; native error codes are classified
-  by a table the JNI library generates from `szerrors.json` with sz-rust-sdk-ffi.
+  by the error category libSz names for them.
 - `SzAsyncEngine`: `suspend` functions on a fixed pool of worker threads;
   exports and the redo queue as `Flow`.
 - `kotlinx.serialization` models and typed overloads of the common calls.

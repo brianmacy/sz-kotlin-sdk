@@ -440,7 +440,9 @@ pub extern "system" fn Java_io_github_brianmacy_sz_internal_Native_exportJsonEnt
     bits: jlong,
 ) -> jlong {
     run(&mut env, |_| {
-        Ok(engine()?.export_json_entity_report(flags(bits))?)
+        Ok(engine()?
+            .export_json_entity_report(flags(bits))?
+            .cast_signed())
     })
 }
 
@@ -453,7 +455,9 @@ pub extern "system" fn Java_io_github_brianmacy_sz_internal_Native_exportCsvEnti
 ) -> jlong {
     run(&mut env, |env| {
         let csv_column_list = string(env, &csv_column_list)?;
-        Ok(engine()?.export_csv_entity_report(&csv_column_list, flags(bits))?)
+        Ok(engine()?
+            .export_csv_entity_report(&csv_column_list, flags(bits))?
+            .cast_signed())
     })
 }
 
@@ -463,7 +467,9 @@ pub extern "system" fn Java_io_github_brianmacy_sz_internal_Native_fetchNext<'lo
     _class: JClass<'local>,
     export_handle: jlong,
 ) -> JString<'local> {
-    text(&mut env, |_, engine| Ok(engine.fetch_next(export_handle)?))
+    text(&mut env, |_, engine| {
+        Ok(engine.fetch_next(export_handle.cast_unsigned())?)
+    })
 }
 
 #[unsafe(no_mangle)]
@@ -473,7 +479,7 @@ pub extern "system" fn Java_io_github_brianmacy_sz_internal_Native_closeExportRe
     export_handle: jlong,
 ) {
     run(&mut env, |_| {
-        Ok(engine()?.close_export_report(export_handle)?)
+        Ok(engine()?.close_export_report(export_handle.cast_unsigned())?)
     })
 }
 

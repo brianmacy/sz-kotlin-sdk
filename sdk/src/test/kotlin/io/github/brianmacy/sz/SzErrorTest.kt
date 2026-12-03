@@ -1,9 +1,5 @@
 package io.github.brianmacy.sz
 
-import io.github.brianmacy.sz.testsupport.SenzingRuntime
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import org.junit.jupiter.api.Test
 import kotlin.reflect.KClass
 import kotlin.test.assertEquals
@@ -14,7 +10,7 @@ import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 class SzErrorTest {
-    /** The SDK exception class for each `szerrors.json` class name. */
+    /** The SDK exception class for each error category name. */
     private val expectedClasses: Map<String, KClass<out Exception>> =
         mapOf(
             "SzError" to SzException::class,
@@ -32,6 +28,12 @@ class SzErrorTest {
             "SzLicenseError" to SzLicenseException::class,
             "SzNotInitializedError" to SzNotInitializedException::class,
             "SzUnhandledError" to SzUnhandledException::class,
+            "SzSessionClosedError" to SzSessionClosedException::class,
+            "SzSessionCapReachedError" to SzSessionCapReachedException::class,
+            "SzCloseInCallError" to SzCloseInCallException::class,
+            "SzSessionFaultedError" to SzSessionFaultedException::class,
+            "SzDestroyIncompleteError" to SzDestroyIncompleteException::class,
+            "SzCloseTimedOutError" to SzCloseTimedOutException::class,
             "SzEnvironmentDestroyedError" to SzEnvironmentDestroyedException::class,
         )
 
@@ -49,6 +51,12 @@ class SzErrorTest {
         assertTrue(SzDatabaseException::class.isKindOf(SzUnrecoverableException::class))
         assertTrue(SzNotInitializedException::class.isKindOf(SzUnrecoverableException::class))
         assertTrue(SzUnhandledException::class.isKindOf(SzUnrecoverableException::class))
+        assertTrue(SzSessionFaultedException::class.isKindOf(SzUnrecoverableException::class))
+        assertTrue(SzSessionCapReachedException::class.isKindOf(SzRetryableException::class))
+        assertTrue(SzDestroyIncompleteException::class.isKindOf(SzRetryableException::class))
+        assertTrue(SzCloseTimedOutException::class.isKindOf(SzRetryableException::class))
+        assertEquals<Class<*>>(SzException::class.java, SzSessionClosedException::class.java.superclass)
+        assertEquals<Class<*>>(SzException::class.java, SzCloseInCallException::class.java.superclass)
         assertEquals<Class<*>>(SzException::class.java, SzConfigurationException::class.java.superclass)
         assertEquals<Class<*>>(SzException::class.java, SzReplaceConflictException::class.java.superclass)
         assertEquals<Class<*>>(Exception::class.java, SzException::class.java.superclass)
@@ -80,8 +88,8 @@ class SzErrorTest {
     }
 
     @Test
-    fun `test_error codes map to classes per szerrors json`() {
-        // Codes and classes observed from the real engine (see the engine read tests).
+    fun `test_error codes map to the classes libSz names`() {
+        // Codes and categories observed from the real engine (see the engine read tests).
         assertEquals("SzNotFoundError", SzException.classNameForErrorCode(33))
         assertEquals("SzNotFoundError", SzException.classNameForErrorCode(37))
         assertEquals("SzBadInputError", SzException.classNameForErrorCode(88))
@@ -90,7 +98,6 @@ class SzErrorTest {
         assertEquals("SzConfigurationError", SzException.classNameForErrorCode(7221))
         assertEquals("SzError", SzException.classNameForErrorCode(-1))
         assertEquals("SzError", SzException.classNameForErrorCode(999_999))
-        // Beyond the native code range.
         assertEquals("SzError", SzException.classNameForErrorCode(1L shl 40))
 
         val notFound = SzException.forErrorCode(33, "Unknown record")
@@ -102,19 +109,46 @@ class SzErrorTest {
     }
 
     @Test
-    fun `test_generated table matches the installed szerrors json`() {
-        val file = SenzingRuntime.current.erDirectory.resolve("sdk/szerrors.json")
-        val entries = Json.parseToJsonElement(file.readText()).jsonObject
-        assertTrue(entries.isNotEmpty())
-        for ((code, entry) in entries) {
-            val className =
-                entry.jsonObject
-                    .getValue("class")
-                    .jsonPrimitive.content
-            assertEquals(className, SzException.classNameForErrorCode(code.toLong()), "code $code")
-            assertTrue(className in SzException.classNames, "class $className of code $code")
-            assertEquals(expectedClasses[className], SzException.forErrorCode(code.toLong(), "m")::class, "code $code")
+    fun `test_session error codes map to the session classes`() {
+        val expected =
+            mapOf(
+                9818L to SzSessionClosedException::class,
+                9819L to SzSessionCapReachedException::class,
+                9820L to SzCloseInCallException::class,
+                9824L to SzSessionFaultedException::class,
+                9832L to SzDestroyIncompleteException::class,
+                9833L to SzCloseTimedOutException::class,
+            )
+        for ((code, type) in expected) {
+            val error = SzException.forErrorCode(code, "m")
+            assertEquals(type, error::class, "code $code")
+            assertEquals(code, error.errorCode)
         }
+        assertTrue(SzException.forErrorCode(9833, "m").isRetryable)
+        assertTrue(SzException.forErrorCode(9824, "m").isUnrecoverable)
+    }
+
+    @Test
+    fun `test_every libSz category resolves to a known exception class`() {
+        val categories = SzException.categoryParents
+        assertTrue("SzError" in categories && categories.getValue("SzError") == null, categories.toString())
+        for ((name, parent) in categories) {
+            assertTrue(name in SzException.classNames, "no exception class for category $name")
+            val error = SzException.create(name, 1, "m")
+            assertEquals(name.removeSuffix("Error") + "Exception", error.javaClass.simpleName, name)
+            // The class hierarchy follows the category parents.
+            if (parent != null) {
+                assertEquals<Class<*>>(SzException.create(parent, 1, "m").javaClass, error.javaClass.superclass, name)
+            }
+        }
+    }
+
+    @Test
+    fun `test_unknown categories walk to the nearest known parent`() {
+        assertEquals("SzError", SzException.knownCategory("NoSuchError"))
+        assertEquals("SzNotFoundError", SzException.knownCategory("SzNotFoundError"))
+        val parents = SzException.parseCategories("""{"categories":[{"name":"SzError","parent":null},{"name":"A","parent":"SzError"}]}""")
+        assertEquals(mapOf("SzError" to null, "A" to "SzError"), parents)
     }
 
     @Test
@@ -168,6 +202,12 @@ class SzErrorTest {
                 SzLicenseException("m"),
                 SzNotInitializedException("m"),
                 SzUnhandledException("m"),
+                SzSessionClosedException("m"),
+                SzSessionCapReachedException("m"),
+                SzCloseInCallException("m"),
+                SzSessionFaultedException("m"),
+                SzDestroyIncompleteException("m"),
+                SzCloseTimedOutException("m"),
             )
         for (error in withoutCode) {
             assertNull(error.errorCode, error.toString())

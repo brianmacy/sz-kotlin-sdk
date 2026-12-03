@@ -42,10 +42,17 @@ same; members use Kotlin naming. Its shape matches sz-swift-sdk.
 | `SzCoreEnvironment.GetActiveInstance()` | `SzCoreEnvironment.getActiveInstance()` |
 | `GetLogging()` (C++/Rust SDKs) | `getLogging()` |
 
-The builder's `configId` starts the engine and the diagnostic with that
-registered configuration (`Sz_initWithConfigID`, `SzDiagnostic_initWithConfigID`),
-as in the C# SDK. `reinitialize` starts the engine first if needed, then switches
-the engine and, when started, the diagnostic.
+On Senzing v5 an environment is one session: creating it starts the runtime
+(`SzEnvironment_init`) with the settings' runtime groups (`PIPELINE`, `LOGGING`,
+...) and opens one session (`SzSession_open`), named by `instanceName`, on the
+repository in the settings' repository groups (`SQL`, `HYBRID`,
+`DATA_ENCRYPTION`, `ER`, `LDR`, `STORE`). The engine, configuration manager and
+diagnostic run on that session; the product and configurations are
+process-level. The builder's `configId` opens the session with that registered
+configuration (`SzSession_openWithConfigID`); an unregistered ID fails the
+creation. `reinitialize` switches the session (`SzSession_reinit`). The runtime
+settings are fixed for the life of the process: a later environment must use the
+same runtime groups (SENZ9814).
 
 ## SzEngine
 
@@ -108,7 +115,7 @@ the engine and, when started, the diagnostic.
 |---|---|
 | `GetRepositoryInfo()` | `getRepositoryInfo()` |
 | `CheckRepositoryPerformance(seconds)` | `checkRepositoryPerformance(secondsToRun)` |
-| `PurgeRepository()` | `purgeRepository()` |
+| `PurgeRepository()` | `purgeRepository(expectedRepositoryId)`: the `repositoryId` from `getRepositoryInfo()` (v5; another ID is refused with SENZ9825) |
 | `GetFeature(featureID)` | `getFeature(featureId)` |
 | `GetLicense()` | `getLicense()`; also a `deserializer` |
 | `GetVersion()` | `getVersion()`; also a `deserializer` |
@@ -116,7 +123,7 @@ the engine and, when started, the diagnostic.
 ## SzLogging
 
 The C# SDK has no logging API. `SzLogging` follows the Senzing C++ and Rust
-SDKs over the 4.5 `libSzLogging.h` C API (through sz-rust-sdk).
+SDKs over the v5 `libSzLogging.h` C API (through sz-rust-sdk).
 
 | C++ SDK | Kotlin |
 |---|---|
@@ -133,8 +140,8 @@ SDKs over the 4.5 `libSzLogging.h` C API (through sz-rust-sdk).
 | `SzLogCallbackOptions(minLevel).WithFormat(f)` | `SzLogCallbackOptions(minLevel, format)` |
 | `SzLogRecord` | `SzLogRecord` |
 
-Not wrapped: thread-local callbacks (the 4.5 runtime accepts the registration
-but delivers no messages).
+Not wrapped yet: thread-local callbacks, per-registration levels and the default
+getters that v5 adds.
 
 ## Kotlin additions
 

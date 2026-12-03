@@ -9,13 +9,18 @@ import io.github.brianmacy.sz.SzLogging
 import io.github.brianmacy.sz.SzProduct
 import io.github.brianmacy.sz.internal.EnvironmentState
 import io.github.brianmacy.sz.internal.Native
+import io.github.brianmacy.sz.internal.SettingsTiers
 
 /**
  * The [SzEnvironment] over the native engine, mirroring the C# `SzCoreEnvironment`.
  *
  * Only one environment may be active per process (the native engine is a process-wide
- * singleton); creating a second before destroying the first throws [SzException]. Destroy it
- * with [destroy], [close] or `use`:
+ * singleton); creating a second before destroying the first throws [SzException]. Creating one
+ * starts the Senzing v5 runtime with the settings' runtime groups (`PIPELINE`, `LOGGING`, ...)
+ * and opens one session, named [instanceName], on the repository in the settings' repository
+ * groups (`SQL`, ...); the engine, configuration manager and diagnostic run on that session. The
+ * runtime settings are fixed for the life of the process: a later environment must use the same
+ * runtime groups (SENZ9814 otherwise). Destroy it with [destroy], [close] or `use`:
  *
  * ```kotlin
  * SzCoreEnvironment(instanceName = "my-app", settings = settings).use { environment ->
@@ -24,12 +29,15 @@ import io.github.brianmacy.sz.internal.Native
  * }
  * ```
  *
- * @param instanceName The name the engine uses in its logs; blank means [DEFAULT_INSTANCE_NAME].
- * @param settings The engine settings JSON; blank means [DEFAULT_SETTINGS].
+ * @param instanceName The name the engine uses in its logs and the session's name; blank means
+ *   [DEFAULT_INSTANCE_NAME].
+ * @param settings The engine settings JSON (runtime and repository groups together); blank means
+ *   [DEFAULT_SETTINGS]. Settings that are not a JSON object throw [io.github.brianmacy.sz.SzBadInputException].
  * @param verboseLogging Whether the engine logs verbosely.
- * @param configId The registered configuration the engine and diagnostic start with, instead of
- *   the repository's default. An unregistered ID is reported by the first call that starts the
- *   engine or diagnostic.
+ * @param configId The registered configuration the session runs, instead of the repository's
+ *   default. An unregistered ID fails the creation.
+ * @throws SzException When the runtime does not start or the session does not open; nothing is
+ *   left active then.
  */
 public class SzCoreEnvironment(
     instanceName: String = DEFAULT_INSTANCE_NAME,
@@ -62,7 +70,16 @@ public class SzCoreEnvironment(
                     "Only one active SzEnvironment is permitted per process; destroy the existing instance first.",
                 )
             }
-            Native.envCreate(this.instanceName, this.settings, verboseLogging, configId != null, configId ?: 0)
+            val tiers = SettingsTiers.split(this.settings)
+            Native.envCreate(
+                this.instanceName,
+                tiers.runtime,
+                verboseLogging,
+                this.instanceName,
+                tiers.session,
+                configId != null,
+                configId ?: 0,
+            )
             active = this
         }
     }
@@ -72,25 +89,21 @@ public class SzCoreEnvironment(
 
     override fun getProduct(): SzProduct =
         initializeOnce({ it.product }) {
-            Native.envInitProduct()
             SzCoreProduct(state).also { product -> it.product = product }
         }
 
     override fun getEngine(): SzEngine =
         initializeOnce({ it.engine }) {
-            Native.envInitEngine()
             SzCoreEngine(state).also { engine -> it.engine = engine }
         }
 
     override fun getConfigManager(): SzConfigManager =
         initializeOnce({ it.configManager }) {
-            Native.envInitConfigManager()
             SzCoreConfigManager(state).also { manager -> it.configManager = manager }
         }
 
     override fun getDiagnostic(): SzDiagnostic =
         initializeOnce({ it.diagnostic }) {
-            Native.envInitDiagnostic()
             SzCoreDiagnostic(state).also { diagnostic -> it.diagnostic = diagnostic }
         }
 
@@ -100,7 +113,7 @@ public class SzCoreEnvironment(
 
     override fun reinitialize(configId: Long): Unit =
         state.execute {
-            // Starts the engine first if needed (as in the C# SDK), so the ID is always checked.
+            // Reinitializes the session, so the ID is always checked.
             Native.envReinitialize(configId)
             // Recorded only on success.
             state.configId = configId

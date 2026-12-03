@@ -2,7 +2,12 @@ package io.github.brianmacy.sz
 
 import io.github.brianmacy.sz.core.SzCoreEnvironment
 import io.github.brianmacy.sz.core.SzCoreLogging
+import io.github.brianmacy.sz.internal.SettingsTiers
 import io.github.brianmacy.sz.testsupport.TestRepository
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -42,16 +47,19 @@ class SzEnvironmentTest {
                     assertEquals(repository.defaultConfigId, environment.getActiveConfigId())
                 }
 
-            SzCoreEnvironment().use { defaults ->
+            // v5 needs a repository (and the process's runtime settings) to create an
+            // environment, so the default settings are checked by the split alone.
+            SzCoreEnvironment(instanceName = " ", settings = repository.settings).use { defaults ->
                 assertEquals(SzCoreEnvironment.DEFAULT_INSTANCE_NAME, defaults.instanceName)
-                assertEquals(SzCoreEnvironment.DEFAULT_SETTINGS, defaults.settings)
                 assertFalse(defaults.verboseLogging)
-            }
-            SzCoreEnvironment(instanceName = " ", settings = "").use { defaults ->
-                assertEquals(SzCoreEnvironment.DEFAULT_INSTANCE_NAME, defaults.instanceName)
-                assertEquals(SzCoreEnvironment.DEFAULT_SETTINGS, defaults.settings)
                 assertNull(defaults.configId)
             }
+            assertEquals(SettingsTiers("{}", "{}"), SettingsTiers.split(SzCoreEnvironment.DEFAULT_SETTINGS))
+            // The repository's environment fixed the process's runtime settings, which the
+            // defaults (no runtime groups) differ from.
+            val refused = assertFailsWith<SzConfigurationException> { SzCoreEnvironment() }
+            assertEquals(9814L, refused.errorCode, refused.toString())
+            assertNull(SzCoreEnvironment.getActiveInstance())
         }
 
     @Test
@@ -73,11 +81,14 @@ class SzEnvironmentTest {
                 engine.addRecord("CONTACTS", "1", person("Ann Lee"))
                 environment.getDiagnostic().getRepositoryInfo()
             }
-            // An unregistered ID is reported when the engine or diagnostic starts.
-            SzCoreEnvironment(settings = repository.settings, configId = 4242).use { environment ->
-                assertEquals(4242, environment.configId)
-                assertFailsWith<SzConfigurationException> { environment.getEngine() }
-                assertFailsWith<SzConfigurationException> { environment.getDiagnostic() }
+            // An unregistered ID fails the creation (the session does not open) and leaves
+            // nothing active.
+            assertFailsWith<SzConfigurationException> {
+                SzCoreEnvironment(settings = repository.settings, configId = 4242)
+            }
+            assertNull(SzCoreEnvironment.getActiveInstance())
+            SzCoreEnvironment(settings = repository.settings, configId = otherConfigId).use { environment ->
+                assertEquals(otherConfigId, environment.getActiveConfigId())
             }
         }
 
@@ -193,7 +204,7 @@ class SzEnvironmentTest {
     }
 
     @Test
-    fun `test_reinitialize before the engine exists starts it and checks the ID`() =
+    fun `test_reinitialize checks the ID and keeps the configuration on failure`() =
         withRepository { repository ->
             repository.makeEnvironment().use { environment ->
                 assertFailsWith<SzConfigurationException> { environment.reinitialize(4242) }
@@ -206,12 +217,38 @@ class SzEnvironmentTest {
         }
 
     @Test
-    fun `test_invalid settings fail with the engine's error`() {
-        SzCoreEnvironment(settings = """{"PIPELINE":{}}""").use { environment ->
-            val error = assertFailsWith<SzException> { environment.getEngine() }
+    fun `test_invalid settings fail with the engine's error`() =
+        withRepository { repository ->
+            // The first environment fixes the process's runtime settings.
+            repository.makeEnvironment().close()
+            val settings = Json.parseToJsonElement(repository.settings).jsonObject
+
+            // A repository the session cannot open.
+            val missing = repository.directory.resolve("missing/G2C.db").path
+            val badRepository =
+                JsonObject(
+                    settings + ("SQL" to JsonObject(mapOf("CONNECTION" to JsonPrimitive("sqlite3://na:na@$missing")))),
+                )
+            val error = assertFailsWith<SzException> { SzCoreEnvironment(settings = badRepository.toString()) }
             assertNotNull(error.errorCode, error.toString())
-            assertFailsWith<SzException> { environment.getConfigManager() }
-            assertFailsWith<SzException> { environment.getDiagnostic() }
+            assertNull(SzCoreEnvironment.getActiveInstance())
+
+            // Other runtime settings than the process started with (SENZ9814).
+            val otherRuntime = JsonObject(settings + ("PIPELINE" to JsonObject(emptyMap())))
+            val mismatch = assertFailsWith<SzConfigurationException> { SzCoreEnvironment(settings = otherRuntime.toString()) }
+            assertEquals(9814L, mismatch.errorCode, mismatch.toString())
+            assertNull(SzCoreEnvironment.getActiveInstance())
+
+            // Settings that are not a JSON object never reach the engine.
+            assertFailsWith<SzBadInputException> { SzCoreEnvironment(settings = "[]") }
+            assertFailsWith<SzBadInputException> { SzCoreEnvironment(settings = "{") }
+            repository.makeEnvironment().use { environment -> environment.getEngine().getStats() }
         }
+
+    @Test
+    fun `test_settings split into runtime and repository groups`() {
+        val tiers = SettingsTiers.split("""{"PIPELINE":{"A":"1"},"sql":{"CONNECTION":"c"},"HYBRID":{},"LOGGING":{}}""")
+        assertEquals("""{"PIPELINE":{"A":"1"},"LOGGING":{}}""", tiers.runtime)
+        assertEquals("""{"sql":{"CONNECTION":"c"},"HYBRID":{}}""", tiers.session)
     }
 }

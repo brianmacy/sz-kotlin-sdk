@@ -163,14 +163,15 @@ class SzConcurrencyTest {
         withQuietLogging {
             val repository = TestRepository()
             try {
-                val environment =
-                    SzCoreEnvironment(instanceName = "reentrancy", settings = repository.settings, verboseLogging = true)
+                val environment = SzCoreEnvironment(instanceName = "reentrancy", settings = repository.settings)
                 val engine = environment.getEngine()
                 val outcome = AtomicReference<String?>(null)
                 val destroyed = CountDownLatch(1)
+                val caller = Thread.currentThread()
+                // The session's first engine call loads its configuration, logging on this thread.
                 val registration =
-                    SzCoreLogging.registerCallback(SzLogLevel.TRACE) { record ->
-                        if (record.message.startsWith("Sz_stats(") && outcome.compareAndSet(null, "pending")) {
+                    SzCoreLogging.registerCallback(SzLogLevel.TRACE) { _ ->
+                        if (Thread.currentThread() === caller && outcome.compareAndSet(null, "pending")) {
                             // destroy() now waits for this call to finish.
                             thread {
                                 environment.destroy()
@@ -206,13 +207,14 @@ class SzConcurrencyTest {
         withQuietLogging {
             val repository = TestRepository()
             try {
-                val environment =
-                    SzCoreEnvironment(instanceName = "destroy-inside", settings = repository.settings, verboseLogging = true)
+                val environment = SzCoreEnvironment(instanceName = "destroy-inside", settings = repository.settings)
                 val engine = environment.getEngine()
                 val seenDuringCall = AtomicReference<Boolean?>(null)
+                val caller = Thread.currentThread()
+                // The session's first engine call loads its configuration, logging on this thread.
                 val registration =
-                    SzCoreLogging.registerCallback(SzLogLevel.TRACE) { record ->
-                        if (record.message.startsWith("Sz_stats(") && seenDuringCall.get() == null) {
+                    SzCoreLogging.registerCallback(SzLogLevel.TRACE) { _ ->
+                        if (Thread.currentThread() === caller && seenDuringCall.get() == null) {
                             environment.destroy() // returns at once: waiting here would deadlock
                             seenDuringCall.set(environment.isDestroyed)
                         }

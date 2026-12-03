@@ -1,6 +1,6 @@
 # Module sz-kotlin-sdk
 
-An unofficial Kotlin SDK for Senzing V4 entity resolution, for the JVM and Android.
+An unofficial Kotlin SDK for Senzing v5 entity resolution, for the JVM and Android.
 
 # Package io.github.brianmacy.sz
 

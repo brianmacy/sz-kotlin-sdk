@@ -4,8 +4,9 @@ package io.github.brianmacy.sz
  * The entry point and lifecycle owner of the Senzing subsystems, mirroring the C#
  * `SzEnvironment` interface.
  *
- * Each `get...` accessor lazily initializes its native subsystem and returns the same instance
- * on later calls. After [destroy] every subsystem method throws
+ * On Senzing v5 an environment is one session on one repository: the engine, configuration
+ * manager and diagnostic run on it. Each `get...` accessor returns the same instance on later
+ * calls. After [destroy] every subsystem method throws
  * [SzEnvironmentDestroyedException]. [io.github.brianmacy.sz.core.SzCoreEnvironment] is the
  * implementation over the native engine. [close] destroys, so an environment works with `use`.
  */
@@ -31,10 +32,10 @@ public interface SzEnvironment : AutoCloseable {
      */
     public fun getLogging(): SzLogging
 
-    /** Returns the ID of the configuration the engine is using. */
+    /** Returns the ID of the configuration the session is using. */
     public fun getActiveConfigId(): Long
 
-    /** Reinitializes the initialized subsystems with another configuration. */
+    /** Switches the session to another registered configuration. */
     public fun reinitialize(configId: Long)
 
     /**

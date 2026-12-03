@@ -1,12 +1,12 @@
-//! `SzProduct`, `SzDiagnostic` and error-taxonomy native methods.
+//! `SzProduct`, `SzDiagnostic` and error-category native methods.
 
-use crate::bridge::{Outcome, new_string, run};
-use crate::environment::current;
-use crate::errors::classify;
+use crate::bridge::{Outcome, new_string, run, string};
+use crate::environment::{current, diagnostic};
 use jni::objects::{JClass, JString};
 use jni::sys::jlong;
 use jni::{Env, EnvUnowned};
 use sz_rust_sdk::prelude::*;
+use sz_rust_sdk_ffi::helpers::{error_categories_json, error_category};
 
 fn text<'local>(
     env: &mut EnvUnowned<'local>,
@@ -16,10 +16,6 @@ fn text<'local>(
         let result = body(env)?;
         new_string(env, &result)
     })
-}
-
-fn diagnostic() -> Outcome<Box<dyn SzDiagnostic>> {
-    Ok(current()?.get_diagnostic()?)
 }
 
 #[unsafe(no_mangle)]
@@ -63,8 +59,12 @@ pub extern "system" fn Java_io_github_brianmacy_sz_internal_Native_checkReposito
 pub extern "system" fn Java_io_github_brianmacy_sz_internal_Native_purgeRepository<'local>(
     mut env: EnvUnowned<'local>,
     _class: JClass<'local>,
+    expected_repository_id: JString<'local>,
 ) {
-    run(&mut env, |_| Ok(diagnostic()?.purge_repository()?))
+    run(&mut env, |env| {
+        let expected_repository_id = string(env, &expected_repository_id)?;
+        Ok(diagnostic()?.purge_repository(&expected_repository_id)?)
+    })
 }
 
 #[unsafe(no_mangle)]
@@ -76,17 +76,22 @@ pub extern "system" fn Java_io_github_brianmacy_sz_internal_Native_getFeature<'l
     text(&mut env, |_| Ok(diagnostic()?.get_feature(feature_id)?))
 }
 
-/// The `szerrors.json` class of a native error code (`SzError` for unknown codes).
+/// The error category libSz names for a native error code (`SzError_getCategory`; `SzError` for
+/// unknown codes).
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_io_github_brianmacy_sz_internal_Native_classify<'local>(
+pub extern "system" fn Java_io_github_brianmacy_sz_internal_Native_errorCategory<'local>(
     mut env: EnvUnowned<'local>,
     _class: JClass<'local>,
     code: jlong,
 ) -> JString<'local> {
-    text(&mut env, |_| {
-        Ok(i32::try_from(code)
-            .map(|code| classify(code).as_class_str())
-            .unwrap_or("SzError")
-            .to_string())
-    })
+    text(&mut env, |_| Ok(error_category(code).to_string()))
+}
+
+/// Every error category libSz names with its parent (`SzError_getCategories`), as JSON.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_github_brianmacy_sz_internal_Native_errorCategories<'local>(
+    mut env: EnvUnowned<'local>,
+    _class: JClass<'local>,
+) -> JString<'local> {
+    text(&mut env, |_| Ok(error_categories_json().to_string()))
 }

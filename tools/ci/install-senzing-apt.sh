@@ -3,7 +3,7 @@
 # (Debian/Ubuntu), plus the tools the tests need. Used by CI; runs as root
 # (for example in the Swift container) or through sudo.
 #
-#   senzingsdk-runtime  libSz, the C headers, szflags.json / szerrors.json,
+#   senzingsdk-runtime  libSz, the C headers, szflags.json,
 #                       /etc/opt/senzing, /opt/senzing/data, the resources tree
 #   senzingsdk-setup    the SQLite schema script the tests apply per repository
 #   sqlite3             applies that schema
@@ -41,10 +41,10 @@ $SUDO env SENZING_ACCEPT_EULA=I_ACCEPT_THE_SENZING_EULA DEBIAN_FRONTEND=noninter
 # Fail now if anything the build or tests use is missing.
 for path in \
     /opt/senzing/er/lib/libSz.so \
-    /opt/senzing/er/sdk/c/libSz.h \
+    /opt/senzing/er/sdk/c/libSzSession.h \
     /opt/senzing/er/sdk/c/szhelpers/SzLang_helpers.h \
     /opt/senzing/er/sdk/szflags.json \
-    /opt/senzing/er/sdk/szerrors.json \
+    /opt/senzing/er/sdk/c/libSzError.h \
     /opt/senzing/er/resources/schema/szcore-schema-sqlite-create.sql; do
     test -e "$path" || { echo "missing: $path" >&2; exit 1; }
 done

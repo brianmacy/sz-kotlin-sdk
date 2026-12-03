@@ -5,10 +5,11 @@
 //! operation, and returns the result together with the definition it leaves.
 
 use crate::bridge::{Outcome, new_string, null, run, string};
-use crate::environment::config_manager;
+use crate::environment::{config_manager, current};
 use jni::objects::{JClass, JObject, JObjectArray, JString};
 use jni::sys::jlong;
 use jni::{Env, EnvUnowned, jni_str};
+use sz_rust_sdk::SzEnvironment;
 
 /// A native method returning text.
 fn text<'local>(
@@ -29,7 +30,7 @@ fn edit<'local>(
     operation: impl FnOnce(&dyn sz_rust_sdk::SzConfig) -> Outcome<String>,
 ) -> Outcome<JObject<'local>> {
     let definition = string(env, definition)?;
-    let config = config_manager()?.create_config_from_definition(&definition)?;
+    let config = current()?.create_config_from_definition(&definition)?;
     let result = operation(config.as_ref())?;
     let updated = config.export()?;
     let pair: JObjectArray<'local> =
@@ -46,9 +47,7 @@ pub extern "system" fn Java_io_github_brianmacy_sz_internal_Native_configTemplat
     mut env: EnvUnowned<'local>,
     _class: JClass<'local>,
 ) -> JString<'local> {
-    text(&mut env, |_| {
-        Ok(config_manager()?.create_config()?.export()?)
-    })
+    text(&mut env, |_| Ok(current()?.create_config()?.export()?))
 }
 
 #[unsafe(no_mangle)]
@@ -72,7 +71,7 @@ pub extern "system" fn Java_io_github_brianmacy_sz_internal_Native_configNormali
 ) -> JString<'local> {
     text(&mut env, |env| {
         let definition = string(env, &definition)?;
-        Ok(config_manager()?
+        Ok(current()?
             .create_config_from_definition(&definition)?
             .export()?)
     })
@@ -88,7 +87,7 @@ pub extern "system" fn Java_io_github_brianmacy_sz_internal_Native_configDataSou
 ) -> JString<'local> {
     text(&mut env, |env| {
         let definition = string(env, &definition)?;
-        Ok(config_manager()?
+        Ok(current()?
             .create_config_from_definition(&definition)?
             .get_data_source_registry()?)
     })
