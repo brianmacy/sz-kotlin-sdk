@@ -70,7 +70,6 @@ pub fn diagnostic() -> Outcome<Box<dyn SzDiagnostic>> {
 struct Request<'a> {
     instance_name: &'a str,
     runtime_settings: &'a str,
-    verbose: bool,
     session_name: &'a str,
     session_settings: &'a str,
     config_id: Option<i64>,
@@ -88,7 +87,6 @@ fn create(request: &Request<'_>) -> Outcome<()> {
     let environment = SzEnvironmentCore::builder()
         .module_name(request.instance_name)
         .settings(request.runtime_settings)
-        .verbose_logging(request.verbose)
         .build()?;
     let opened = environment
         .session_builder()
@@ -129,7 +127,6 @@ pub extern "system" fn Java_io_github_brianmacy_sz_internal_Native_envCreate<'lo
     _class: JClass<'local>,
     instance_name: JString<'local>,
     runtime_settings: JString<'local>,
-    verbose: jboolean,
     session_name: JString<'local>,
     session_settings: JString<'local>,
     has_config_id: jboolean,
@@ -143,7 +140,6 @@ pub extern "system" fn Java_io_github_brianmacy_sz_internal_Native_envCreate<'lo
         create(&Request {
             instance_name: &instance_name,
             runtime_settings: &runtime_settings,
-            verbose,
             session_name: &session_name,
             session_settings: &session_settings,
             config_id: has_config_id.then_some(config_id),

@@ -36,13 +36,11 @@ class SzEnvironmentTest {
                 .newBuilder()
                 .instanceName("  builder-test  ")
                 .settings(repository.settings)
-                .verboseLogging(false)
                 .configId(repository.defaultConfigId)
                 .build()
                 .use { environment ->
                     assertEquals("builder-test", environment.instanceName)
                     assertEquals(repository.settings, environment.settings)
-                    assertFalse(environment.verboseLogging)
                     assertEquals(repository.defaultConfigId, environment.configId)
                     assertEquals(repository.defaultConfigId, environment.getActiveConfigId())
                 }
@@ -51,7 +49,6 @@ class SzEnvironmentTest {
             // environment, so the default settings are checked by the split alone.
             SzCoreEnvironment(instanceName = " ", settings = repository.settings).use { defaults ->
                 assertEquals(SzCoreEnvironment.DEFAULT_INSTANCE_NAME, defaults.instanceName)
-                assertFalse(defaults.verboseLogging)
                 assertNull(defaults.configId)
             }
             assertEquals(SettingsTiers("{}", "{}"), SettingsTiers.split(SzCoreEnvironment.DEFAULT_SETTINGS))

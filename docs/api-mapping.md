@@ -24,7 +24,7 @@ same; members use Kotlin naming. Its shape matches sz-swift-sdk.
 | `SzFlag.SzEntityIncludeEntityName` | `SzFlags.ENTITY_INCLUDE_ENTITY_NAME` (the `SZ_` symbol without its prefix); combine with `or` |
 | `SzException` and subclasses | `SzException` and subclasses (same tree, same names) |
 | `SzEnvironmentDestroyedException` | `SzEnvironmentDestroyedException`, an `IllegalStateException` (outside the engine tree, as in C#) |
-| `SzCoreEnvironment.NewBuilder()...Build()` | `SzCoreEnvironment.newBuilder()...build()`, or `SzCoreEnvironment(instanceName, settings, verboseLogging, configId)` |
+| `SzCoreEnvironment.NewBuilder()...Build()` | `SzCoreEnvironment.newBuilder()...build()`, or `SzCoreEnvironment(instanceName, settings, configId)` |
 | `IDisposable` / `Destroy()` | `AutoCloseable`: `use { }` and `close()` destroy |
 
 ## SzEnvironment

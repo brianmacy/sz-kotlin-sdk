@@ -47,6 +47,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - sz-rust-sdk `98c094a` (`SzSessionCache`, sessions track calls in flight and
   faults, no cross-repository checks (SENZ9826 removed)); sz-rust-sdk-ffi stays
   `e4ae6a2`, the rev that commit uses.
+- sz-rust-sdk `66456a6` / sz-rust-sdk-ffi `40757fa`: `SzEnvironment_init` takes
+  no verbose argument (G2 GDEV-5157), matching the v5 C header. The old pin
+  declared three arguments, so the call linked but verbose was ignored.
+  `SzCoreEnvironment` drops `verboseLogging` (constructor, property and
+  builder); register a logging callback or call `setDefaultLogLevel` before
+  creating the environment to see engine trace output.
 - Logging runs on the v5 `libSzLogging` API; the SDK keeps its own refusal of
   sink changes inside a callback.
 - Tests: the native log messages they use are the v5 ones (the
