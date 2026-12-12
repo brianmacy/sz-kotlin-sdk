@@ -463,20 +463,20 @@ class SzLoggingTest {
     }
 
     @Test
-    fun `test_verboseLogging delivers engine trace messages to a callback`() {
+    fun `test_a TRACE callback registered before creation receives the init trace`() {
         LoggingFixture().use { fixture ->
             val collector = LogCollector()
             fixture.logging.registerCallback(SzLogLevel.TRACE, collector).use {
                 val repository = TestRepository()
                 try {
-                    SzCoreEnvironment(instanceName = "logging-verbose", settings = repository.settings, verboseLogging = true).close()
+                    SzCoreEnvironment(instanceName = "logging-trace", settings = repository.settings).close()
                 } finally {
                     repository.remove()
                 }
             }
-            val trace = collector.records.filter { it.level == SzLogLevel.TRACE && "SzEnvironment_init(" in it.message }
+            // TestRepository's own bootstrap environment logs its init too; match this one by name.
+            val trace = collector.records.filter { it.level == SzLogLevel.TRACE && "SzEnvironment_init([logging-trace])" in it.message }
             assertEquals(1, trace.size, collector.records.toString())
-            assertTrue("logging-verbose" in trace.single().message, trace.single().message)
         }
     }
 

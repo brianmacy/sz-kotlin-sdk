@@ -37,7 +37,6 @@ internal object Native {
     @JvmStatic external fun envCreate(
         instanceName: String,
         runtimeSettings: String,
-        verbose: Boolean,
         sessionName: String,
         sessionSettings: String,
         hasConfigId: Boolean,

@@ -17,7 +17,7 @@ fn logging() -> Outcome<Box<dyn SzLogging>> {
     // any environment value, without native calls (an unregistered `new` environment does no
     // native work, on creation or drop). So logging works before the first environment and
     // after `destroy()`.
-    Ok(SzEnvironmentCore::new("sz-kotlin-sdk-logging", "{}", false)?.get_logging()?)
+    Ok(SzEnvironmentCore::new("sz-kotlin-sdk-logging", "{}")?.get_logging()?)
 }
 
 fn level(value: jint) -> Outcome<SzLogLevel> {

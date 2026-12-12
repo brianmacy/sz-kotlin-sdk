@@ -34,7 +34,6 @@ private fun run() {
         SzCoreEnvironment(
             instanceName = "example_logging",
             settings = repository.settings,
-            verboseLogging = true,
         ).use { environment ->
             // (1) + (2): before the first getEngine().
             val logging = environment.getLogging()

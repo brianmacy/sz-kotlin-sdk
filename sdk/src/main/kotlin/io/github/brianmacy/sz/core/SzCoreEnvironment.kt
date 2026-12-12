@@ -33,7 +33,6 @@ import io.github.brianmacy.sz.internal.SettingsTiers
  *   [DEFAULT_INSTANCE_NAME].
  * @param settings The engine settings JSON (runtime and repository groups together); blank means
  *   [DEFAULT_SETTINGS]. Settings that are not a JSON object throw [io.github.brianmacy.sz.SzBadInputException].
- * @param verboseLogging Whether the engine logs verbosely.
  * @param configId The registered configuration the session runs, instead of the repository's
  *   default. An unregistered ID fails the creation.
  * @throws SzException When the runtime does not start or the session does not open; nothing is
@@ -42,7 +41,6 @@ import io.github.brianmacy.sz.internal.SettingsTiers
 public class SzCoreEnvironment(
     instanceName: String = DEFAULT_INSTANCE_NAME,
     settings: String = DEFAULT_SETTINGS,
-    public val verboseLogging: Boolean = false,
     configId: Long? = null,
 ) : SzEnvironment {
     /** The instance name, normalized. */
@@ -74,7 +72,6 @@ public class SzCoreEnvironment(
             Native.envCreate(
                 this.instanceName,
                 tiers.runtime,
-                verboseLogging,
                 this.instanceName,
                 tiers.session,
                 configId != null,
@@ -145,7 +142,6 @@ public class SzCoreEnvironment(
     public class Builder internal constructor() {
         private var instanceName = DEFAULT_INSTANCE_NAME
         private var settings = DEFAULT_SETTINGS
-        private var verboseLogging = false
         private var configId: Long? = null
 
         /** Sets the instance name. */
@@ -154,14 +150,11 @@ public class SzCoreEnvironment(
         /** Sets the engine settings JSON. */
         public fun settings(settings: String): Builder = apply { this.settings = settings }
 
-        /** Sets verbose engine logging. */
-        public fun verboseLogging(verboseLogging: Boolean): Builder = apply { this.verboseLogging = verboseLogging }
-
         /** Sets the configuration to run with (null: the repository's default). */
         public fun configId(configId: Long?): Builder = apply { this.configId = configId }
 
         /** Creates the environment. */
-        public fun build(): SzCoreEnvironment = SzCoreEnvironment(instanceName, settings, verboseLogging, configId)
+        public fun build(): SzCoreEnvironment = SzCoreEnvironment(instanceName, settings, configId)
     }
 
     public companion object {
