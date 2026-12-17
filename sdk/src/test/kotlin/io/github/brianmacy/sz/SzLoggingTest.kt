@@ -144,7 +144,7 @@ class SzLoggingTest {
     }
 
     @Test
-    fun `test_logging needs no environment, before, during and after one`() {
+    fun `test_logging needs no active environment, and outlives one`() {
         LoggingFixture().use { fixture ->
             assertNull(SzCoreEnvironment.getActiveInstance(), "no environment is active")
             val collector = LogCollector()

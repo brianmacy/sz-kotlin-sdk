@@ -131,7 +131,7 @@ registrations and the environment.
 
 | C++ SDK | Kotlin |
 |---|---|
-| `SzCoreLogging::GetInstance()`; Rust `SzLogging::` | `SzLogging` (an `object`) |
+| `SzLogging::` (static, sz-cpp-sdk#23); Rust `SzLogging::` | `SzLogging` (an `object`) |
 | `RegisterCallback(options, callback)` | `registerCallback(options, callback)`, `registerCallback(minLevel, callback)` |
 | `SetDefaultCallback(options, callback)` | `setDefaultCallback(options, callback)` |
 | `SetDefaultOutput(output)` | `setDefaultOutput(output)` |

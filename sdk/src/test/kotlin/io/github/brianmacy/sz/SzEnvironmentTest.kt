@@ -161,7 +161,7 @@ class SzEnvironmentTest {
     }
 
     @Test
-    fun `test_environment uses the logging configured outside it, and destroy keeps it`() =
+    fun `test_environment keeps the logging configured outside it through init and destroy`() =
         withRepository { repository ->
             SzLogging.setDefaultLogLevel(SzLogLevel.WARN)
             try {
