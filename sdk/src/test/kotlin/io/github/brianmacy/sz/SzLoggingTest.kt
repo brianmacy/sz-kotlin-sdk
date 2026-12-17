@@ -9,6 +9,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.jupiter.api.Test
 import java.io.File
+import java.lang.ref.WeakReference
 import java.lang.reflect.Modifier
 import java.nio.file.Files
 import java.util.Collections
@@ -19,6 +20,7 @@ import kotlin.concurrent.thread
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
@@ -101,6 +103,63 @@ class SzLoggingTest {
     }
 
     private fun parseJson(text: String) = Json.parseToJsonElement(text).jsonObject
+
+    // Each helper returns only a weak reference to a capturing (so not singleton) callback, so
+    // nothing in the test keeps it reachable.
+
+    private fun leakedCallback(): WeakReference<SzLogCallback> {
+        val delivered = AtomicInteger()
+        val callback: SzLogCallback = { delivered.incrementAndGet() }
+        // CRITICAL lowers nothing (the native default is ERROR).
+        SzLogging.registerCallback(SzLogLevel.CRITICAL, callback).leak()
+        return WeakReference(callback)
+    }
+
+    private fun unregisteredCallback(fixture: LoggingFixture): WeakReference<SzLogCallback> {
+        val delivered = AtomicInteger()
+        val callback: SzLogCallback = { if (DATABASE_FAILURE in it.message) delivered.incrementAndGet() }
+        SzLogging.registerCallback(SzLogLevel.CRITICAL, callback).use { fixture.emitCritical() }
+        assertEquals(1, delivered.get())
+        return WeakReference(callback)
+    }
+
+    private fun selfUnregisteringCallback(fixture: LoggingFixture): WeakReference<SzLogCallback> {
+        val delivered = AtomicInteger()
+        val handle = AtomicReference<SzLogRegistration?>()
+        val callback: SzLogCallback = {
+            if (DATABASE_FAILURE in it.message) {
+                delivered.incrementAndGet()
+                handle.get()!!.unregister()
+            }
+        }
+        // CRITICAL: the inactive native registration it leaves lowers nothing.
+        handle.set(SzLogging.registerCallback(SzLogLevel.CRITICAL, callback))
+        fixture.emitCritical()
+        fixture.emitCritical()
+        assertFalse(handle.get()!!.isRegistered)
+        assertEquals(1, delivered.get())
+        return WeakReference(callback)
+    }
+
+    private fun replacedDefaultCallback(fixture: LoggingFixture): WeakReference<SzLogCallback> {
+        val delivered = AtomicInteger()
+        val callback: SzLogCallback = { if (DATABASE_FAILURE in it.message) delivered.incrementAndGet() }
+        SzLogging.setDefaultCallback(SzLogCallbackOptions(SzLogLevel.CRITICAL), callback)
+        fixture.emitCritical()
+        SzLogging.setDefaultOutput(SzLogOutput.Null)
+        assertEquals(1, delivered.get())
+        return WeakReference(callback)
+    }
+
+    /** Whether [reference] is cleared within a few garbage collections. */
+    private fun collected(reference: WeakReference<*>): Boolean {
+        repeat(50) {
+            if (reference.get() == null) return true
+            System.gc()
+            Thread.sleep(20)
+        }
+        return reference.get() == null
+    }
 
     @Test
     fun `test_levels parse and print their canonical names`() {
@@ -382,6 +441,24 @@ class SzLoggingTest {
     }
 
     @Test
+    fun `test_releasedCallbacks are freed once idle, also when unregistered inside a callback`() {
+        LoggingFixture().use { fixture ->
+            // Control: a leaked registration keeps its callback reachable for the process.
+            val leaked = leakedCallback()
+            val unregistered = unregisteredCallback(fixture)
+            val selfUnregistered = selfUnregisteringCallback(fixture)
+            val replacedDefault = replacedDefaultCallback(fixture)
+            // sz-rust-sdk drops each forwarder (and its JNI global reference to the Kotlin sink)
+            // once deactivated and idle; the in-callback one right after its invocation returns.
+            assertTrue(collected(unregistered), "unregistered outside a callback")
+            assertTrue(collected(selfUnregistered), "unregistered inside its own callback")
+            assertTrue(collected(replacedDefault), "a replaced default callback")
+            System.gc()
+            assertNotNull(leaked.get(), "a leaked callback stays registered")
+        }
+    }
+
+    @Test
     fun `test_callbackException goes to the thread's uncaught-exception handler`() {
         LoggingFixture().use { fixture ->
             val uncaught = Collections.synchronizedList(mutableListOf<Pair<Thread, Throwable>>())
@@ -475,8 +552,8 @@ class SzLoggingTest {
             SzLogging.setDefaultLogLevel(SzLogLevel.WARN)
             assertEquals(SzLogLevel.WARN, SzLogging.getEffectiveLogLevel())
             SzLogging.setDefaultLogLevel(SzLogLevel.OFF)
-            // At most ERROR: test_leak's and test_insideCallback's callbacks stay registered
-            // natively, at CRITICAL and ERROR.
+            // At most ERROR: test_leak's, test_insideCallback's and test_releasedCallbacks'
+            // callbacks stay registered natively, at CRITICAL and ERROR.
             assertTrue(SzLogging.getEffectiveLogLevel() >= SzLogLevel.ERROR, SzLogging.getEffectiveLogLevel().name)
 
             SzLogging.registerCallback(SzLogLevel.DEBUG) { }.use {

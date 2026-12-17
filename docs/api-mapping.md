@@ -121,8 +121,10 @@ process-global native state, independent of the environment: `SzLogging` is an
 `SzLogging::register_callback(..)` are associated functions. There is no
 logging accessor on the environment. On 4.5 the sink changes (registering,
 unregistering, the default callback, output and format) are not synchronized
-with logging threads: make them before the first engine initialization or after
-`destroy()`; the level may change at any time.
+with logging threads: make them before the first initialization of any
+subsystem (engine, diagnostic, config manager or product) or after `destroy()`;
+breaking that is undefined behavior inside native. The level calls are safe at
+any time, also while logging threads run.
 
 | C++ SDK | Kotlin |
 |---|---|

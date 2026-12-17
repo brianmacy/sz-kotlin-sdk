@@ -63,9 +63,11 @@ take `$CARGO`, else the first `cargo` on the build's PATH.
   Every `SzEngine` method needs a `suspend` counterpart (a test checks).
 - **`SzLogging` is a process-wide `object`**, independent of the environment
   (no logging accessor on it). On Senzing 4.5.0, sink changes go before the
-  first engine initialization or after `destroy()` (only the level changes
-  while an engine runs); tests follow that rule. Sink changes inside a callback
-  throw `SzConfigurationException`.
+  first initialization of any subsystem (engine, diagnostic, config manager or
+  product) or after `destroy()` (only the level changes while Senzing threads
+  log); tests follow that rule. Sink changes inside a callback throw
+  `SzConfigurationException`. Unregistering always goes through sz-rust-sdk,
+  which owns the callback lifetime (inside a callback included).
 - **Adding a native method**: an `external fun` in `internal/Native.kt` and a
   `Java_io_github_brianmacy_sz_internal_Native_<name>` in `native/src`; the
   JNI symbols test checks both directions.

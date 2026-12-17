@@ -31,6 +31,13 @@ fn format(value: jint) -> Outcome<SzLogFormat> {
 }
 
 /// A log callback that forwards records to a Kotlin `NativeLogSink`.
+///
+/// The closure owns the sink's global reference. sz-rust-sdk drops the closure exactly once, when
+/// it is deactivated (unregistered, or a replaced default callback) and no invocation is running
+/// it, so the drop can happen on a native logging thread: the last in-flight invocation drops it,
+/// and that thread may never have run this closure (an invocation that found it inactive). That is
+/// safe: `Global::drop` deletes the reference through a scoped attachment, attaching the thread
+/// for the call only if it is not attached already (jni 0.22 `refs/global.rs`).
 fn forwarder(env: &mut Env<'_>, sink: &JObject<'_>) -> Outcome<SzLogCallback> {
     if sink.is_null() {
         return Err(Raised::new("SzBadInputError", "unexpected null log callback").into());

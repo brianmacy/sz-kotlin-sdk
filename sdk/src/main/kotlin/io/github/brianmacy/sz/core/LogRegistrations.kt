@@ -51,12 +51,10 @@ internal class CoreLogRegistration(
         val taken = handle.getAndSet(0L)
         if (taken == 0L) return
         sink.active.set(false)
-        if (LogCallbackDepth.isInside) {
-            // Native cannot unregister from inside a callback: delivery is already off, and
-            // the native registration stays for the process.
-            Native.logLeak(taken)
-            return
-        }
+        // From inside a callback, sz-rust-sdk deactivates the callback but leaves an inactive
+        // native registration for the process (4.5.0 cannot unregister there). Either way it
+        // drops the forwarder, and with it the global reference to [sink], once no invocation
+        // is running it, possibly on a native logging thread.
         Native.logUnregister(taken)
     }
 

@@ -17,7 +17,7 @@ jni = "0.22"
 serde = "1"
 serde_json = "1"
 # Pinned to full commit SHAs; the tag is a human-readable marker only.
-sz-rust-sdk = { git = "https://github.com/brianmacy/sz-rust-sdk", rev = "12302cdebc5aac65088b0d8bf18ecc49e40687ea" } # main: v4.5.0 + config-ID init, static SzLogging independent of the environment (brianmacy/sz-rust-sdk#67)
+sz-rust-sdk = { git = "https://github.com/brianmacy/sz-rust-sdk", rev = "0ebbb2557067d3caeb81a459194e3bfe9598e774" } # main: v4.5.0 + config-ID init, static SzLogging (#67), v4 logging use-after-free fix (brianmacy/sz-rust-sdk#68)
 
 [build-dependencies]
 # The same generator sz-rust-sdk uses: szerrors.json -> SzErrorCategory + classify(code).
