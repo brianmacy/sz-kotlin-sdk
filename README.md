@@ -133,7 +133,7 @@ way (`test-support/`).
 | `SzConfigManager`, `SzConfig` | Register data sources; manage and set the default configuration. |
 | `SzDiagnostic`, `SzProduct` | Repository diagnostics; version and license. |
 | `SzAsyncEngine` | Every engine method as a `suspend` function on a fixed pool of worker threads; exports and the redo queue as `Flow`. |
-| `SzLogging` | Native log callbacks, default output, format and level (`environment.getLogging()`). |
+| `SzLogging` | Native log callbacks, default output, format and level. A process-wide `object`, independent of the environment. |
 | `SzFlags` | A value class over every flag in `szflags.json`; each method defaults to its `..._DEFAULT_FLAGS` (for getting started: production code should pass the flags it needs). |
 | `SzException` and subclasses | The C# exception hierarchy; native error codes are classified by `szerrors.json`. |
 
@@ -178,15 +178,19 @@ val results = engine.searchByAttributes(query, SzSearchResponse.serializer())
 engine.exportJsonEntityReport().collect { line -> println(line) }
 ```
 
-**Logging.** `environment.getLogging()` receives the engine's native log
-messages in a callback or redirects its default output. Register before the
-first `getEngine()` and unregister after `destroy()`:
+**Logging.** `SzLogging` receives the engine's native log messages in a
+callback or redirects its default output. It is a process-wide `object`,
+independent of the environment: no environment is needed to configure it, and
+the environment uses whatever is configured. On Senzing 4.5.0, register and
+change sinks before the first `getEngine()` and unregister after `destroy()`;
+only the level may change while the engine runs:
 
 ```kotlin
-val logging = environment.getLogging()
-logging.registerCallback(SzLogLevel.WARN) { record -> println("[${record.level}] ${record.message}") }.use {
-    logging.setDefaultOutput(SzLogOutput.Null)
-    // ...
+SzLogging.registerCallback(SzLogLevel.WARN) { record -> println("[${record.level}] ${record.message}") }.use {
+    SzLogging.setDefaultOutput(SzLogOutput.Null)
+    SzCoreEnvironment(settings = settings).use { environment ->
+        // ...
+    }
 }
 ```
 

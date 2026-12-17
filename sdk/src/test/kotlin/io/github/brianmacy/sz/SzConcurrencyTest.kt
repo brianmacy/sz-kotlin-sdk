@@ -1,7 +1,6 @@
 package io.github.brianmacy.sz
 
 import io.github.brianmacy.sz.core.SzCoreEnvironment
-import io.github.brianmacy.sz.core.SzCoreLogging
 import io.github.brianmacy.sz.testsupport.TestRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -41,14 +40,14 @@ class SzConcurrencyTest {
 
     /** Runs [body] with the default log output silenced, restoring the engine's defaults after. */
     private fun withQuietLogging(body: () -> Unit) {
-        SzCoreLogging.setDefaultOutput(SzLogOutput.Null)
-        SzCoreLogging.setDefaultLogLevel(SzLogLevel.ERROR)
+        SzLogging.setDefaultOutput(SzLogOutput.Null)
+        SzLogging.setDefaultLogLevel(SzLogLevel.ERROR)
         try {
             body()
         } finally {
-            SzCoreLogging.setDefaultOutput(SzLogOutput.Stderr)
-            SzCoreLogging.setDefaultFormat(SzLogFormat.LEGACY)
-            SzCoreLogging.setDefaultLogLevel(SzLogLevel.ERROR)
+            SzLogging.setDefaultOutput(SzLogOutput.Stderr)
+            SzLogging.setDefaultFormat(SzLogFormat.LEGACY)
+            SzLogging.setDefaultLogLevel(SzLogLevel.ERROR)
         }
     }
 
@@ -165,11 +164,12 @@ class SzConcurrencyTest {
             try {
                 val environment =
                     SzCoreEnvironment(instanceName = "reentrancy", settings = repository.settings, verboseLogging = true)
-                val engine = environment.getEngine()
+                lateinit var engine: SzEngine
                 val outcome = AtomicReference<String?>(null)
                 val destroyed = CountDownLatch(1)
+                // Registered before the engine starts and closed after destroy (4.5.0 usage rule).
                 val registration =
-                    SzCoreLogging.registerCallback(SzLogLevel.TRACE) { record ->
+                    SzLogging.registerCallback(SzLogLevel.TRACE) { record ->
                         if (record.message.startsWith("Sz_stats(") && outcome.compareAndSet(null, "pending")) {
                             // destroy() now waits for this call to finish.
                             thread {
@@ -187,12 +187,13 @@ class SzConcurrencyTest {
                             )
                         }
                     }
-                environment.use {
-                    registration.use {
+                registration.use {
+                    environment.use {
+                        engine = environment.getEngine()
                         engine.getStats()
                         assertTrue(destroyed.await(60, TimeUnit.SECONDS), "destroy() finished after the call")
+                        assertTrue(environment.isDestroyed)
                     }
-                    assertTrue(environment.isDestroyed)
                 }
                 val result = assertNotNull(outcome.get())
                 assertTrue(result.contains("Re-entrant Senzing call"), result)
@@ -208,23 +209,25 @@ class SzConcurrencyTest {
             try {
                 val environment =
                     SzCoreEnvironment(instanceName = "destroy-inside", settings = repository.settings, verboseLogging = true)
-                val engine = environment.getEngine()
+                lateinit var engine: SzEngine
                 val seenDuringCall = AtomicReference<Boolean?>(null)
+                // Registered before the engine starts and closed after destroy (4.5.0 usage rule).
                 val registration =
-                    SzCoreLogging.registerCallback(SzLogLevel.TRACE) { record ->
+                    SzLogging.registerCallback(SzLogLevel.TRACE) { record ->
                         if (record.message.startsWith("Sz_stats(") && seenDuringCall.get() == null) {
                             environment.destroy() // returns at once: waiting here would deadlock
                             seenDuringCall.set(environment.isDestroyed)
                         }
                     }
-                environment.use {
-                    registration.use {
+                registration.use {
+                    environment.use {
+                        engine = environment.getEngine()
                         assertTrue(engine.getStats().contains("workload"), "the running call completes")
+                        assertEquals(false, seenDuringCall.get(), "not destroyed while the call ran")
+                        assertTrue(environment.isDestroyed, "destroyed when the call returned")
+                        assertNull(SzCoreEnvironment.getActiveInstance())
+                        assertFailsWith<SzEnvironmentDestroyedException> { engine.getStats() }
                     }
-                    assertEquals(false, seenDuringCall.get(), "not destroyed while the call ran")
-                    assertTrue(environment.isDestroyed, "destroyed when the call returned")
-                    assertNull(SzCoreEnvironment.getActiveInstance())
-                    assertFailsWith<SzEnvironmentDestroyedException> { engine.getStats() }
                 }
             } finally {
                 repository.remove()

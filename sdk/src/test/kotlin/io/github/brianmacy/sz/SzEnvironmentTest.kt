@@ -1,7 +1,6 @@
 package io.github.brianmacy.sz
 
 import io.github.brianmacy.sz.core.SzCoreEnvironment
-import io.github.brianmacy.sz.core.SzCoreLogging
 import io.github.brianmacy.sz.testsupport.TestRepository
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
@@ -154,18 +153,19 @@ class SzEnvironmentTest {
     }
 
     @Test
-    fun `test_logging works before and after destroy`() =
+    fun `test_environment keeps the logging configured outside it through init and destroy`() =
         withRepository { repository ->
-            val environment = repository.makeEnvironment()
-            assertSame(SzCoreLogging, environment.getLogging())
-            environment.destroy()
-            val logging = environment.getLogging()
-            assertSame(SzCoreLogging, logging)
-            logging.setDefaultLogLevel(SzLogLevel.WARN)
+            // Only the level changes while the engine runs: it is safe at any time (4.5.0).
+            SzLogging.setDefaultLogLevel(SzLogLevel.WARN)
             try {
-                assertEquals(SzLogLevel.WARN, logging.getEffectiveLogLevel())
+                val environment = repository.makeEnvironment()
+                environment.getEngine()
+                assertEquals(SzLogLevel.WARN, SzLogging.getEffectiveLogLevel())
+                SzLogging.setDefaultLogLevel(SzLogLevel.INFO)
+                environment.destroy()
+                assertEquals(SzLogLevel.INFO, SzLogging.getEffectiveLogLevel())
             } finally {
-                logging.setDefaultLogLevel(SzLogLevel.ERROR)
+                SzLogging.setDefaultLogLevel(SzLogLevel.ERROR)
             }
         }
 
