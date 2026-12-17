@@ -71,4 +71,4 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   callback with several logging threads should use `BARE`, `LEGACY` or `JSONL`,
   not `DEFAULT` (native v5 fixes that race).
 - `native/Cargo.lock`: serde_json 1.0.154 -> 1.0.157 (RUSTSEC-2026-0649,
-  -0650, -0659) and serde 1.0.229 -> 1.0.230 (yanked).
+  -0650, -0659) and serde 1.0.229 (yanked) -> 1.0.230.
