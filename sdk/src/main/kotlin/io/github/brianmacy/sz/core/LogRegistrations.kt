@@ -1,82 +1,14 @@
 package io.github.brianmacy.sz.core
 
-import io.github.brianmacy.sz.SzBadInputException
 import io.github.brianmacy.sz.SzConfigurationException
 import io.github.brianmacy.sz.SzLogCallback
-import io.github.brianmacy.sz.SzLogCallbackOptions
-import io.github.brianmacy.sz.SzLogFormat
 import io.github.brianmacy.sz.SzLogLevel
-import io.github.brianmacy.sz.SzLogOutput
 import io.github.brianmacy.sz.SzLogRecord
 import io.github.brianmacy.sz.SzLogRegistration
-import io.github.brianmacy.sz.SzLogging
 import io.github.brianmacy.sz.internal.Native
 import io.github.brianmacy.sz.internal.NativeLogSink
-import java.io.File
-import java.io.FileOutputStream
-import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
-
-/**
- * The [SzLogging] over the native `libSzLogging` API (through sz-rust-sdk), mirroring the C#
- * `SzCoreLogging`. One instance per process, also returned by
- * [io.github.brianmacy.sz.SzEnvironment.getLogging].
- */
-public object SzCoreLogging : SzLogging {
-    override fun registerCallback(
-        options: SzLogCallbackOptions,
-        callback: SzLogCallback,
-    ): SzLogRegistration {
-        LogCallbackDepth.refuseInside("registering a log callback")
-        val sink = LogSink(callback)
-        val handle = Native.logRegister(options.minLevel.ordinal, options.format.ordinal, sink)
-        return CoreLogRegistration(handle, sink)
-    }
-
-    override fun setDefaultCallback(
-        options: SzLogCallbackOptions,
-        callback: SzLogCallback,
-    ) {
-        LogCallbackDepth.refuseInside("setDefaultCallback")
-        Native.logSetDefaultCallback(options.minLevel.ordinal, options.format.ordinal, LogSink(callback))
-    }
-
-    override fun setDefaultOutput(output: SzLogOutput) {
-        LogCallbackDepth.refuseInside("setDefaultOutput")
-        val path = output.path?.let(::writableLogFile)
-        Native.logSetDefaultOutput(output.outputType.ordinal, path)
-    }
-
-    override fun setDefaultFormat(format: SzLogFormat) {
-        LogCallbackDepth.refuseInside("setDefaultFormat")
-        Native.logSetDefaultFormat(format.ordinal)
-    }
-
-    override fun setDefaultLogLevel(level: SzLogLevel) {
-        Native.logSetDefaultLevel(level.ordinal)
-    }
-
-    override fun getEffectiveLogLevel(): SzLogLevel = SzLogLevel.entries[Native.logEffectiveLevel()]
-
-    /**
-     * Validates a log file path: creates its parent directories and opens it for appending,
-     * so an unusable path is reported instead of native silently dropping output.
-     */
-    internal fun writableLogFile(path: String): String {
-        if (path.isEmpty() || '\u0000' in path) {
-            throw SzBadInputException("Log file path must be non-empty and contain no NUL: \"$path\"")
-        }
-        val file = File(path)
-        file.absoluteFile.parentFile?.mkdirs()
-        try {
-            FileOutputStream(file, true).close()
-        } catch (e: IOException) {
-            throw SzBadInputException("Cannot open log file \"$path\" for appending: ${e.message}")
-        }
-        return path
-    }
-}
 
 /** One registration's callback, as the JNI library delivers to it. */
 internal class LogSink(

@@ -17,7 +17,7 @@ jni = "0.22"
 serde = "1"
 serde_json = "1"
 # Pinned to full commit SHAs; the tag is a human-readable marker only.
-sz-rust-sdk = { git = "https://github.com/brianmacy/sz-rust-sdk", rev = "66456a666a3852d202f13c8f99c8f03fbf8d2b4b" } # v5-multi-repo: v5 session API, no verbose init parameter (brianmacy/sz-rust-sdk#65)
+sz-rust-sdk = { git = "https://github.com/brianmacy/sz-rust-sdk", rev = "e5fe239e855892ad035ff3f129b3268071b0d90b" } # v5-multi-repo: v5 session API, static SzLogging independent of the environment (brianmacy/sz-rust-sdk#66)
 # The same rev the pinned sz-rust-sdk uses: SzError_getCategory / SzError_getCategories.
 sz-rust-sdk-ffi = { git = "https://github.com/brianmacy/sz-rust-sdk-ffi", rev = "40757fa71dda288ad80e18be8778b1f484df1ad6" } # plain v5 C API + error categories, 2-argument SzEnvironment_init (sz-rust-sdk-ffi#12)
 

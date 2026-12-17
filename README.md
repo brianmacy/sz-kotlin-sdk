@@ -137,7 +137,7 @@ way (`test-support/`).
 | `SzConfigManager`, `SzConfig` | Register data sources; manage and set the default configuration. |
 | `SzDiagnostic`, `SzProduct` | Repository diagnostics; version and license. |
 | `SzAsyncEngine` | Every engine method as a `suspend` function on a fixed pool of worker threads; exports and the redo queue as `Flow`. |
-| `SzLogging` | Native log callbacks, default output, format and level (`environment.getLogging()`). |
+| `SzLogging` | Native log callbacks, default output, format and level. A process-wide `object`, independent of the environment. |
 | `SzFlags` | A value class over every flag in `szflags.json`; each method defaults to its `..._DEFAULT_FLAGS` (for getting started: production code should pass the flags it needs). |
 | `SzException` and subclasses | The C# exception hierarchy plus the v5 session errors; a native error code takes the class of the error category libSz names for it (`SzError_getCategory`). |
 
@@ -182,14 +182,16 @@ val results = engine.searchByAttributes(query, SzSearchResponse.serializer())
 engine.exportJsonEntityReport().collect { line -> println(line) }
 ```
 
-**Logging.** `environment.getLogging()` receives the engine's native log
-messages in a callback or redirects its default output. Register before the
-first `getEngine()` and unregister after `destroy()`:
+**Logging.** `SzLogging` receives the engine's native log messages in a
+callback or redirects its default output. It is a process-wide `object` with no
+environment and no lifetime of its own: configure it before, during or after an
+environment's life (the environment uses whatever is configured), in any order.
+Register before creating the environment to capture its initialization
+messages:
 
 ```kotlin
-val logging = environment.getLogging()
-logging.registerCallback(SzLogLevel.WARN) { record -> println("[${record.level}] ${record.message}") }.use {
-    logging.setDefaultOutput(SzLogOutput.Null)
+SzLogging.registerCallback(SzLogLevel.WARN) { record -> println("[${record.level}] ${record.message}") }.use {
+    SzLogging.setDefaultOutput(SzLogOutput.Null)
     // ...
 }
 ```

@@ -5,7 +5,6 @@ import io.github.brianmacy.sz.SzDiagnostic
 import io.github.brianmacy.sz.SzEngine
 import io.github.brianmacy.sz.SzEnvironment
 import io.github.brianmacy.sz.SzException
-import io.github.brianmacy.sz.SzLogging
 import io.github.brianmacy.sz.SzProduct
 import io.github.brianmacy.sz.internal.EnvironmentState
 import io.github.brianmacy.sz.internal.Native
@@ -103,8 +102,6 @@ public class SzCoreEnvironment(
         initializeOnce({ it.diagnostic }) {
             SzCoreDiagnostic(state).also { diagnostic -> it.diagnostic = diagnostic }
         }
-
-    override fun getLogging(): SzLogging = SzCoreLogging
 
     override fun getActiveConfigId(): Long = state.execute { Native.envGetActiveConfigId() }
 

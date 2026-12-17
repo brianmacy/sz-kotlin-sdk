@@ -1,11 +1,12 @@
 // Logging: capture the engine's native log messages with SzLogging.
 //
-// The lifecycle the logging usage rule asks for:
-//   1. getLogging() and register a callback BEFORE the engine is initialized, so initialization
-//      messages are captured;
-//   2. silence the default output (the callback is the only sink);
-//   3. use the engine; setDefaultLogLevel is safe at any time;
-//   4. destroy the environment, THEN unregister and restore the default output.
+// SzLogging is process-wide and independent of the environment: no environment is needed to
+// configure it, and the environment uses whatever is configured. Registrations and the
+// environment have no ordering between them:
+//   1. register a callback before creating the environment, so its initialization messages are
+//      captured, and silence the default output (the callback is the only sink);
+//   2. use the engine; any logging call is allowed at any time;
+//   3. destroy the environment; the callback stays registered until it is closed.
 //
 // The callback only updates counters under a lock: callbacks must be fast and must never call
 // back into the engine.
@@ -16,6 +17,7 @@ package io.github.brianmacy.sz.examples
 
 import io.github.brianmacy.sz.SzLogLevel
 import io.github.brianmacy.sz.SzLogOutput
+import io.github.brianmacy.sz.SzLogging
 import io.github.brianmacy.sz.core.SzCoreEnvironment
 import io.github.brianmacy.sz.testsupport.ExampleFailure
 import io.github.brianmacy.sz.testsupport.ExampleRepository
@@ -31,37 +33,34 @@ private fun run() {
     val repository = ExampleRepository()
     try {
         val stats = LogStats()
-        SzCoreEnvironment(
-            instanceName = "example_logging",
-            settings = repository.settings,
-        ).use { environment ->
-            // (1) + (2): before the first getEngine().
-            val logging = environment.getLogging()
-            val registration =
-                logging.registerCallback(SzLogLevel.TRACE) { record ->
-                    synchronized(stats) {
-                        stats.byLevel.merge(record.level, 1, Int::plus)
-                        if (stats.firstMessages.size < 3) {
-                            stats.firstMessages += "[${record.level}] ${record.module}: ${record.message.take(100)}"
-                        }
+        // (1): before the environment exists.
+        val registration =
+            SzLogging.registerCallback(SzLogLevel.TRACE) { record ->
+                synchronized(stats) {
+                    stats.byLevel.merge(record.level, 1, Int::plus)
+                    if (stats.firstMessages.size < 3) {
+                        stats.firstMessages += "[${record.level}] ${record.module}: ${record.message.take(100)}"
                     }
                 }
-            registration.use {
-                logging.setDefaultOutput(SzLogOutput.Null)
-                println("Effective log level with a TRACE callback: ${logging.getEffectiveLogLevel()}")
+            }
+        registration.use {
+            SzLogging.setDefaultOutput(SzLogOutput.Null)
+            println("Effective log level with a TRACE callback: ${SzLogging.getEffectiveLogLevel()}")
 
-                // (3): initialization and engine calls reach the callback.
+            SzCoreEnvironment(
+                instanceName = "example_logging",
+                settings = repository.settings,
+            ).use { environment ->
+                // (2): initialization and engine calls reach the callback.
                 val engine = environment.getEngine()
                 engine.addRecord("CUSTOMERS", "LOG1", """{"NAME_FULL":"Robert Smith","PHONE_NUMBER":"702-919-1300"}""")
-                logging.setDefaultLogLevel(SzLogLevel.WARN)
+                SzLogging.setDefaultLogLevel(SzLogLevel.WARN)
                 engine.addRecord("CUSTOMERS", "LOG2", """{"NAME_FULL":"Bob Smith","PHONE_NUMBER":"702-919-1300"}""")
-
-                // (4): nothing else is logging after destroy(), so sinks may change.
-                environment.destroy()
             }
-            logging.setDefaultOutput(SzLogOutput.Stderr)
-            logging.setDefaultLogLevel(SzLogLevel.ERROR)
+            // (3): the environment is destroyed; the registration closes after it.
         }
+        SzLogging.setDefaultOutput(SzLogOutput.Stderr)
+        SzLogging.setDefaultLogLevel(SzLogLevel.ERROR)
 
         synchronized(stats) {
             val total = stats.byLevel.values.sum()

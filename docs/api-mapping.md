@@ -40,7 +40,6 @@ same; members use Kotlin naming. Its shape matches sz-swift-sdk.
 | `Destroy()` | `destroy()`, `close()` |
 | `IsDestroyed()` | `isDestroyed` |
 | `SzCoreEnvironment.GetActiveInstance()` | `SzCoreEnvironment.getActiveInstance()` |
-| `GetLogging()` (C++/Rust SDKs) | `getLogging()` |
 
 On Senzing v5 an environment is one session: creating it starts the runtime
 (`SzEnvironment_init`) with the settings' runtime groups (`PIPELINE`, `LOGGING`,
@@ -123,11 +122,16 @@ same runtime groups (SENZ9814).
 ## SzLogging
 
 The C# SDK has no logging API. `SzLogging` follows the Senzing C++ and Rust
-SDKs over the v5 `libSzLogging.h` C API (through sz-rust-sdk).
+SDKs over the v5 `libSzLogging.h` C API (through sz-rust-sdk). Logging is
+process-global native state, independent of the environment: `SzLogging` is an
+`object` whose functions are static for Java callers (`@JvmStatic`), as Rust's
+`SzLogging::register_callback(..)` are associated functions. There is no
+`getLogging()` on the environment and no ordering between logging,
+registrations and the environment.
 
 | C++ SDK | Kotlin |
 |---|---|
-| `SzCoreLogging::GetInstance()` | `SzCoreLogging` (an `object`) |
+| `SzLogging::` (static, sz-cpp-sdk#23); Rust `SzLogging::` | `SzLogging` (an `object`) |
 | `RegisterCallback(options, callback)` | `registerCallback(options, callback)`, `registerCallback(minLevel, callback)` |
 | `SetDefaultCallback(options, callback)` | `setDefaultCallback(options, callback)` |
 | `SetDefaultOutput(output)` | `setDefaultOutput(output)` |
