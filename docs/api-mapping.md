@@ -132,20 +132,26 @@ registrations and the environment.
 | C++ SDK | Kotlin |
 |---|---|
 | `SzLogging::` (static, sz-cpp-sdk#23); Rust `SzLogging::` | `SzLogging` (an `object`) |
-| `RegisterCallback(options, callback)` | `registerCallback(options, callback)`, `registerCallback(minLevel, callback)` |
+| `RegisterCallback(options, callback)`; Rust `register_callback` | `registerCallback(options, callback)`, `registerCallback(minLevel, callback)` |
+| Rust `register_thread_local_callback`; Swift `registerThreadLocalCallback` | `registerThreadLocalCallback(options \| minLevel, callback)` |
+| Rust `capture_thread_logs` / `SzLogCapture::finish`; Swift `captureThreadLogs` | `captureThreadLogs(options \| minLevel)`: `SzLogCapture.finish()`; `close()` discards |
 | `SetDefaultCallback(options, callback)` | `setDefaultCallback(options, callback)` |
-| `SetDefaultOutput(output)` | `setDefaultOutput(output)` |
-| `SetDefaultFormat(format)` | `setDefaultFormat(format)` |
-| `SetDefaultLogLevel(level)` | `setDefaultLogLevel(level)` |
+| `SetDefaultOutput(output)` / Rust `get_default_output` | `setDefaultOutput(output)` / `getDefaultOutput()` |
+| `SetDefaultFormat(format)` / Rust `get_default_format` | `setDefaultFormat(format)` / `getDefaultFormat()` |
+| `SetDefaultLogLevel(level)` / Rust `get_default_log_level` | `setDefaultLogLevel(level)` / `getDefaultLogLevel()` |
 | `GetEffectiveLogLevel()` | `getEffectiveLogLevel()` |
 | `SzLogRegistration::Unregister()` / `Leak()` | `unregister()` / `leak()`; `close()` unregisters |
-| `SzLogLevel`, `SzLogFormat`, `SzLogOutputType` | enums of the same names; `parse(text)` |
-| `SzLogOutput::Stderr()` ... `File(path)` | `SzLogOutput.Stderr` ... `SzLogOutput.File(path)` |
+| Rust `SzLogRegistration::set_level` / `level`; Swift `setLevel` / `getLevel` | `setLevel(minLevel)` / `getLevel()` |
+| `SzLogLevel`, `SzLogFormat`, `SzLogOutputType` | enums of the same names; `parse(text)`; `SzLogOutputType` adds `CALLBACK`, `FILE_APPEND` |
+| `SzLogOutput::Stderr()` ... `File(path)`; Rust `append_file`, `Callback` | `SzLogOutput.Stderr` ... `SzLogOutput.File(path, append)`, `SzLogOutput.appendFile(path)`, `SzLogOutput.Callback` (get-only) |
 | `SzLogCallbackOptions(minLevel).WithFormat(f)` | `SzLogCallbackOptions(minLevel, format)` |
-| `SzLogRecord` | `SzLogRecord` |
+| `SzLogRecord`; Rust `timestamp` / `timestamp_ns` / `thread_id` / `session` | `SzLogRecord`: `timestamp` (`Instant`), `timestampNs`, `threadId` (`Long`, the native `u64` bits), `session` |
 
-Not wrapped yet: thread-local callbacks, per-registration levels and the default
-getters that v5 adds.
+Every call is allowed from any thread at any time, also inside a callback, as
+in Rust v5. Unregistering outside a callback waits for in-flight invocations;
+inside one it returns at once and native releases the callback when the last
+invocation returns. Rust's `forward_to_log` (the `log` crate) has no Kotlin
+counterpart.
 
 ## Kotlin additions
 

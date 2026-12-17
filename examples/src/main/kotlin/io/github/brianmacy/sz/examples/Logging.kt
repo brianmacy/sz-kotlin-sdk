@@ -5,7 +5,8 @@
 // environment have no ordering between them:
 //   1. register a callback before creating the environment, so its initialization messages are
 //      captured, and silence the default output (the callback is the only sink);
-//   2. use the engine; any logging call is allowed at any time;
+//   2. use the engine; any logging call is allowed at any time (a capture collects one thread's
+//      records);
 //   3. destroy the environment; the callback stays registered until it is closed.
 //
 // The callback only updates counters under a lock: callbacks must be fast and must never call
@@ -55,7 +56,13 @@ private fun run() {
                 val engine = environment.getEngine()
                 engine.addRecord("CUSTOMERS", "LOG1", """{"NAME_FULL":"Robert Smith","PHONE_NUMBER":"702-919-1300"}""")
                 SzLogging.setDefaultLogLevel(SzLogLevel.WARN)
+                // A capture collects only this thread's records; each names the session it was
+                // logged for (the environment's instanceName).
+                val capture = SzLogging.captureThreadLogs(SzLogLevel.TRACE)
                 engine.addRecord("CUSTOMERS", "LOG2", """{"NAME_FULL":"Bob Smith","PHONE_NUMBER":"702-919-1300"}""")
+                val captured = capture.finish()
+                val sessions = captured.mapNotNull { it.session }.toSet()
+                println("Captured on this thread: ${captured.size} records, sessions $sessions")
             }
             // (3): the environment is destroyed; the registration closes after it.
         }

@@ -274,12 +274,20 @@ internal object Native {
     @JvmStatic external fun logRegister(
         minLevel: Int,
         format: Int,
+        threadLocal: Boolean,
         sink: NativeLogSink,
     ): Long
 
     @JvmStatic external fun logUnregister(handle: Long)
 
     @JvmStatic external fun logLeak(handle: Long)
+
+    @JvmStatic external fun logSetCallbackLevel(
+        handle: Long,
+        level: Int,
+    )
+
+    @JvmStatic external fun logGetCallbackLevel(handle: Long): Int
 
     @JvmStatic external fun logSetDefaultCallback(
         minLevel: Int,
@@ -292,21 +300,43 @@ internal object Native {
         path: String?,
     )
 
+    /** The default output's type ordinal; a file output's path goes to `path[0]` (else null). */
+    @JvmStatic external fun logGetDefaultOutput(path: Array<String?>): Int
+
     @JvmStatic external fun logSetDefaultFormat(format: Int)
 
+    @JvmStatic external fun logGetDefaultFormat(): Int
+
     @JvmStatic external fun logSetDefaultLevel(level: Int)
+
+    @JvmStatic external fun logGetDefaultLevel(): Int
 
     @JvmStatic external fun logEffectiveLevel(): Int
 }
 
 /** The receiver of native log records (called by the JNI library on the logging thread). */
 internal fun interface NativeLogSink {
-    /** Delivers one record; must not throw. */
+    /**
+     * Delivers one record; must not throw. [present] has [HAS_TIMESTAMP] when [timestampNs] is
+     * set and [HAS_THREAD_ID] when [threadId] is; [session] is null for a process-level line.
+     */
     fun deliver(
         level: Int,
         rawModule: String,
         message: String,
+        timestampNs: Long,
+        threadId: Long,
+        session: String?,
+        present: Int,
     )
+
+    companion object {
+        /** [deliver]'s `present` bit for a timestamp. */
+        const val HAS_TIMESTAMP: Int = 1
+
+        /** [deliver]'s `present` bit for a thread id. */
+        const val HAS_THREAD_ID: Int = 2
+    }
 }
 
 /** An engine string result where empty means "none". */
