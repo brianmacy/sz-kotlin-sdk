@@ -182,8 +182,11 @@ engine.exportJsonEntityReport().collect { line -> println(line) }
 callback or redirects its default output. It is a process-wide `object`,
 independent of the environment: no environment is needed to configure it, and
 the environment uses whatever is configured. On Senzing 4.5.0, register and
-change sinks before the first `getEngine()` and unregister after `destroy()`;
-only the level may change while the engine runs:
+change sinks before the first initialization of any subsystem (`getEngine()`,
+`getDiagnostic()`, `getConfigManager()` or `getProduct()`) and unregister after
+`destroy()`; only the level (`setDefaultLogLevel`, `getEffectiveLogLevel`) may
+change while Senzing threads log. Breaking that rule is undefined behavior
+inside native, which the SDK cannot prevent (it keeps its own memory valid):
 
 ```kotlin
 SzLogging.registerCallback(SzLogLevel.WARN) { record -> println("[${record.level}] ${record.message}") }.use {
@@ -193,6 +196,17 @@ SzLogging.registerCallback(SzLogLevel.WARN) { record -> println("[${record.level
     }
 }
 ```
+
+- Do not call `SzLogging` while holding a lock your callback also takes: native
+  can log synchronously during that call and the callback then deadlocks.
+- A registration unregistered inside a callback stops at once and its callback
+  is released, but on 4.5.0 an inactive native registration stays for the
+  process and keeps `getEffectiveLogLevel()` lowered to its level.
+- On 4.5.0, a default *callback* (`setDefaultCallback`) with several logging
+  threads should use the `BARE`, `LEGACY` or `JSONL` format: native's `DEFAULT`
+  formatter races on its unlocked default callback sink (torn timestamps).
+- Native holds a two-word shell per callback that is never freed, on purpose:
+  4.5.0 can still call it after unregistering, including during process exit.
 
 ## Examples
 
