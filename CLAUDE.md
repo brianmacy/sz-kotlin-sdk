@@ -67,8 +67,9 @@ take `$CARGO`, else the first `cargo` on the build's PATH.
 - **`SzAsyncEngine` runs calls on its own worker threads**, never a coroutine
   dispatcher's shared pool: the engine keeps working state per OS thread.
   Every `SzEngine` method needs a `suspend` counterpart (a test checks).
-- **`SzLogging` is process-wide**, outside any environment's lifetime. Sink
-  changes inside a callback throw `SzConfigurationException`.
+- **`SzLogging` is a process-wide `object`**, independent of the environment
+  (no `getLogging()`, no lifetime or ordering rule). Sink changes inside a
+  callback throw `SzConfigurationException`.
 - **Adding a native method**: an `external fun` in `internal/Native.kt` and a
   `Java_io_github_brianmacy_sz_internal_Native_<name>` in `native/src`; the
   JNI symbols test checks both directions.

@@ -1,7 +1,6 @@
 package io.github.brianmacy.sz
 
 import io.github.brianmacy.sz.core.SzCoreEnvironment
-import io.github.brianmacy.sz.core.SzCoreLogging
 import io.github.brianmacy.sz.testsupport.TestRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -41,14 +40,14 @@ class SzConcurrencyTest {
 
     /** Runs [body] with the default log output silenced, restoring the engine's defaults after. */
     private fun withQuietLogging(body: () -> Unit) {
-        SzCoreLogging.setDefaultOutput(SzLogOutput.Null)
-        SzCoreLogging.setDefaultLogLevel(SzLogLevel.ERROR)
+        SzLogging.setDefaultOutput(SzLogOutput.Null)
+        SzLogging.setDefaultLogLevel(SzLogLevel.ERROR)
         try {
             body()
         } finally {
-            SzCoreLogging.setDefaultOutput(SzLogOutput.Stderr)
-            SzCoreLogging.setDefaultFormat(SzLogFormat.LEGACY)
-            SzCoreLogging.setDefaultLogLevel(SzLogLevel.ERROR)
+            SzLogging.setDefaultOutput(SzLogOutput.Stderr)
+            SzLogging.setDefaultFormat(SzLogFormat.LEGACY)
+            SzLogging.setDefaultLogLevel(SzLogLevel.ERROR)
         }
     }
 
@@ -170,7 +169,7 @@ class SzConcurrencyTest {
                 val caller = Thread.currentThread()
                 // The session's first engine call loads its configuration, logging on this thread.
                 val registration =
-                    SzCoreLogging.registerCallback(SzLogLevel.TRACE) { _ ->
+                    SzLogging.registerCallback(SzLogLevel.TRACE) { _ ->
                         if (Thread.currentThread() === caller && outcome.compareAndSet(null, "pending")) {
                             // destroy() now waits for this call to finish.
                             thread {
@@ -213,7 +212,7 @@ class SzConcurrencyTest {
                 val caller = Thread.currentThread()
                 // The session's first engine call loads its configuration, logging on this thread.
                 val registration =
-                    SzCoreLogging.registerCallback(SzLogLevel.TRACE) { _ ->
+                    SzLogging.registerCallback(SzLogLevel.TRACE) { _ ->
                         if (Thread.currentThread() === caller && seenDuringCall.get() == null) {
                             environment.destroy() // returns at once: waiting here would deadlock
                             seenDuringCall.set(environment.isDestroyed)

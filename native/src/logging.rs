@@ -1,6 +1,10 @@
 //! `SzLogging` native methods. Log callbacks call back into Kotlin: each registration keeps a
 //! global reference to a Kotlin `NativeLogSink` and calls its `deliver(level, module, message)`
 //! on the thread that logged, attaching that thread to the JVM when needed.
+//!
+//! Logging is process-global native state: each method calls an `SzLogging` associated
+//! function directly, with no environment, so it works before the first environment and after
+//! `destroy()`.
 
 use crate::bridge::{Outcome, optional_string, run};
 use crate::errors::Raised;
@@ -11,14 +15,6 @@ use jni::vm::JavaVM;
 use jni::{Env, EnvUnowned, jni_sig, jni_str};
 use std::ffi::c_void;
 use sz_rust_sdk::prelude::*;
-
-fn logging() -> Outcome<Box<dyn SzLogging>> {
-    // Logging is process-wide and needs no initialized engine: sz_rust_sdk hands it out from
-    // any environment value, without native calls (an unregistered `new` environment does no
-    // native work, on creation or drop). So logging works before the first environment and
-    // after `destroy()`.
-    Ok(SzEnvironmentCore::new("sz-kotlin-sdk-logging", "{}")?.get_logging()?)
-}
 
 fn level(value: jint) -> Outcome<SzLogLevel> {
     usize::try_from(value)
@@ -78,7 +74,7 @@ pub extern "system" fn Java_io_github_brianmacy_sz_internal_Native_logRegister<'
     run(&mut env, |env| {
         let options = SzLogCallbackOptions::new(level(min_level)?).format(format(log_format)?);
         let callback = forwarder(env, &sink)?;
-        let registration = logging()?.register_callback(options, callback)?;
+        let registration = SzLogging::register_callback(options, callback)?;
         Ok(Box::into_raw(Box::new(registration)) as jlong)
     })
 }
@@ -129,7 +125,7 @@ pub extern "system" fn Java_io_github_brianmacy_sz_internal_Native_logSetDefault
     run(&mut env, |env| {
         let options = SzLogCallbackOptions::new(level(min_level)?).format(format(log_format)?);
         let callback = forwarder(env, &sink)?;
-        Ok(logging()?.set_default_callback(options, callback)?)
+        Ok(SzLogging::set_default_callback(options, callback)?)
     })
 }
 
@@ -158,7 +154,7 @@ pub extern "system" fn Java_io_github_brianmacy_sz_internal_Native_logSetDefault
                 );
             }
         };
-        Ok(logging()?.set_default_output(output)?)
+        Ok(SzLogging::set_default_output(output)?)
     })
 }
 
@@ -169,7 +165,7 @@ pub extern "system" fn Java_io_github_brianmacy_sz_internal_Native_logSetDefault
     log_format: jint,
 ) {
     run(&mut env, |_| {
-        Ok(logging()?.set_default_format(format(log_format)?)?)
+        Ok(SzLogging::set_default_format(format(log_format)?)?)
     })
 }
 
@@ -180,7 +176,7 @@ pub extern "system" fn Java_io_github_brianmacy_sz_internal_Native_logSetDefault
     min_level: jint,
 ) {
     run(&mut env, |_| {
-        Ok(logging()?.set_default_log_level(level(min_level)?)?)
+        Ok(SzLogging::set_default_log_level(level(min_level)?)?)
     })
 }
 
@@ -190,7 +186,7 @@ pub extern "system" fn Java_io_github_brianmacy_sz_internal_Native_logEffectiveL
     _class: JClass<'local>,
 ) -> jint {
     run(&mut env, |_| {
-        Ok(logging()?.get_effective_log_level()? as jint)
+        Ok(SzLogging::get_effective_log_level()? as jint)
     })
 }
 

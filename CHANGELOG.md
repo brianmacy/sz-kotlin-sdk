@@ -55,6 +55,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   creating the environment to see engine trace output.
 - Logging runs on the v5 `libSzLogging` API; the SDK keeps its own refusal of
   sink changes inside a callback.
+- **Logging is independent of the environment.** `SzLogging` is now a static
+  `object` (its functions are `@JvmStatic` for Java callers) instead of an
+  interface reached through `SzEnvironment.getLogging()`: logging is
+  process-global native state with one implementation (libSzLogging), so there
+  is no logging object to create, keep alive or destroy, and no lifetime or
+  ordering requirement between logging, registrations and the environment. The
+  environment uses whatever logging is configured. Removed with no shim:
+  `SzEnvironment.getLogging()`, the `SzLogging` interface and `SzCoreLogging`
+  (folded into the `SzLogging` object, same function names). Migration:
+  `environment.getLogging().setDefaultLogLevel(level)` and
+  `SzCoreLogging.setDefaultLogLevel(level)` become
+  `SzLogging.setDefaultLogLevel(level)`. The JNI crate calls sz-rust-sdk's
+  `SzLogging` associated functions directly instead of reaching logging through
+  a throwaway environment: sz-rust-sdk `e5fe239` (brianmacy/sz-rust-sdk#66);
+  sz-rust-sdk-ffi stays `40757fa`, the rev that commit uses.
 - Tests: the native log messages they use are the v5 ones (the
   `SzLogging_setDefaultOutput` failure, the session-open database failure, the
   verbose `SzEnvironment_init` trace, configuration loading on the first engine

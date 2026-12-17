@@ -1,7 +1,6 @@
 package io.github.brianmacy.sz
 
 import io.github.brianmacy.sz.core.SzCoreEnvironment
-import io.github.brianmacy.sz.core.SzCoreLogging
 import io.github.brianmacy.sz.internal.SettingsTiers
 import io.github.brianmacy.sz.testsupport.TestRepository
 import kotlinx.serialization.json.Json
@@ -162,18 +161,18 @@ class SzEnvironmentTest {
     }
 
     @Test
-    fun `test_logging works before and after destroy`() =
+    fun `test_environment uses the logging configured outside it, and destroy keeps it`() =
         withRepository { repository ->
-            val environment = repository.makeEnvironment()
-            assertSame(SzCoreLogging, environment.getLogging())
-            environment.destroy()
-            val logging = environment.getLogging()
-            assertSame(SzCoreLogging, logging)
-            logging.setDefaultLogLevel(SzLogLevel.WARN)
+            SzLogging.setDefaultLogLevel(SzLogLevel.WARN)
             try {
-                assertEquals(SzLogLevel.WARN, logging.getEffectiveLogLevel())
+                val environment = repository.makeEnvironment()
+                assertEquals(SzLogLevel.WARN, SzLogging.getEffectiveLogLevel())
+                environment.destroy()
+                assertEquals(SzLogLevel.WARN, SzLogging.getEffectiveLogLevel())
+                SzLogging.setDefaultLogLevel(SzLogLevel.INFO)
+                assertEquals(SzLogLevel.INFO, SzLogging.getEffectiveLogLevel())
             } finally {
-                logging.setDefaultLogLevel(SzLogLevel.ERROR)
+                SzLogging.setDefaultLogLevel(SzLogLevel.ERROR)
             }
         }
 

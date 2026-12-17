@@ -2,7 +2,6 @@ package io.github.brianmacy.sz
 
 import io.github.brianmacy.sz.core.LogSink
 import io.github.brianmacy.sz.core.SzCoreEnvironment
-import io.github.brianmacy.sz.core.SzCoreLogging
 import io.github.brianmacy.sz.internal.Native
 import io.github.brianmacy.sz.testsupport.SenzingRuntime
 import io.github.brianmacy.sz.testsupport.TestRepository
@@ -11,6 +10,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.jupiter.api.Test
 import java.io.File
+import java.lang.reflect.Modifier
 import java.nio.file.Files
 import java.util.Collections
 import java.util.concurrent.atomic.AtomicBoolean
@@ -20,6 +20,7 @@ import kotlin.concurrent.thread
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
@@ -51,21 +52,20 @@ class SzLoggingTest {
 
     /** Process-wide logging state for one test; [close] restores the native defaults. */
     private class LoggingFixture : AutoCloseable {
-        val logging: SzLogging = SzCoreLogging
         val directory: File = Files.createTempDirectory("sz-kotlin-sdk-logging-").toFile()
 
         /** A regular file: any path beneath it cannot be opened. */
         private val blocker = directory.resolve("blocker").apply { writeText("blocker") }
 
         init {
-            logging.setDefaultOutput(SzLogOutput.Null)
-            logging.setDefaultLogLevel(SzLogLevel.ERROR)
+            SzLogging.setDefaultOutput(SzLogOutput.Null)
+            SzLogging.setDefaultLogLevel(SzLogLevel.ERROR)
         }
 
         override fun close() {
-            logging.setDefaultOutput(SzLogOutput.Stderr)
-            logging.setDefaultFormat(SzLogFormat.LEGACY)
-            logging.setDefaultLogLevel(SzLogLevel.ERROR)
+            SzLogging.setDefaultOutput(SzLogOutput.Stderr)
+            SzLogging.setDefaultFormat(SzLogFormat.LEGACY)
+            SzLogging.setDefaultLogLevel(SzLogLevel.ERROR)
             directory.deleteRecursively()
         }
 
@@ -144,16 +144,35 @@ class SzLoggingTest {
     }
 
     @Test
-    fun `test_getLogging works without and after an initialized environment`() {
-        LoggingFixture().use {
+    fun `test_logging needs no environment, before, during and after one`() {
+        LoggingFixture().use { fixture ->
+            assertNull(SzCoreEnvironment.getActiveInstance(), "no environment is active")
+            val collector = LogCollector()
+            // Registered before the environment exists, unregistered after it is destroyed.
+            val registration = SzLogging.registerCallback(SzLogLevel.TRACE, collector)
+            fixture.emitError("standalone-before")
+
             val repository = TestRepository()
             val environment = repository.makeEnvironment()
             repository.remove()
-            assertSame(SzCoreLogging, environment.getLogging())
+            fixture.emitError("standalone-during")
+            // Registered during the environment's life, outliving it.
+            val during = LogCollector()
+            val duringRegistration = SzLogging.registerCallback(SzLogLevel.TRACE, during)
             environment.destroy()
-            val logging = environment.getLogging()
-            logging.setDefaultLogLevel(SzLogLevel.WARN)
-            assertEquals(SzLogLevel.WARN, logging.getEffectiveLogLevel())
+
+            fixture.emitError("standalone-after")
+            SzLogging.setDefaultLogLevel(SzLogLevel.WARN)
+            assertEquals(SzLogLevel.TRACE, SzLogging.getEffectiveLogLevel(), "kept for the callbacks")
+            assertTrue(registration.isRegistered && duringRegistration.isRegistered)
+            duringRegistration.close()
+            registration.close()
+            assertEquals(SzLogLevel.WARN, SzLogging.getEffectiveLogLevel())
+
+            for (marker in listOf("standalone-before", "standalone-during", "standalone-after")) {
+                assertEquals(1, collector.matching(marker).size, "$marker: ${collector.records}")
+            }
+            assertEquals(1, during.matching("standalone-after").size, during.records.toString())
         }
     }
 
@@ -161,7 +180,7 @@ class SzLoggingTest {
     fun `test_registerCallback receives native messages in the bare format`() {
         LoggingFixture().use { fixture ->
             val collector = LogCollector()
-            val registration = fixture.logging.registerCallback(SzLogLevel.TRACE, collector)
+            val registration = SzLogging.registerCallback(SzLogLevel.TRACE, collector)
             fixture.emitError("register-bare")
             registration.unregister()
 
@@ -177,12 +196,22 @@ class SzLoggingTest {
     }
 
     @Test
-    fun `test_interface defaults are JVM default methods for Java callers`() {
-        val byLevel = SzLogging::class.java.getMethod("registerCallback", SzLogLevel::class.java, Function1::class.java)
-        assertTrue(byLevel.isDefault)
+    fun `test_SzLogging is static for Java callers and the interface defaults are JVM defaults`() {
+        val functions = SzLogging::class.java.declaredMethods.filter { Modifier.isPublic(it.modifiers) }
+        val expected =
+            setOf(
+                "registerCallback",
+                "setDefaultCallback",
+                "setDefaultOutput",
+                "setDefaultFormat",
+                "setDefaultLogLevel",
+                "getEffectiveLogLevel",
+            )
+        assertEquals(expected, functions.map { it.name }.toSet())
+        for (function in functions) assertTrue(Modifier.isStatic(function.modifiers), "${function.name} is static")
         assertTrue(SzLogRegistration::class.java.getMethod("close").isDefault)
         assertTrue(SzEnvironment::class.java.getMethod("close").isDefault)
-        assertFailsWith<ClassNotFoundException> { Class.forName("io.github.brianmacy.sz.SzLogging\$DefaultImpls") }
+        assertFailsWith<ClassNotFoundException> { Class.forName("io.github.brianmacy.sz.SzLogRegistration\$DefaultImpls") }
     }
 
     @Test
@@ -193,9 +222,9 @@ class SzLoggingTest {
             val raw = LogCollector()
             val registrations =
                 listOf(
-                    fixture.logging.registerCallback(SzLogCallbackOptions(SzLogLevel.TRACE, SzLogFormat.LEGACY), legacy),
-                    fixture.logging.registerCallback(SzLogCallbackOptions(SzLogLevel.TRACE, SzLogFormat.JSONL), jsonl),
-                    fixture.logging.registerCallback(SzLogCallbackOptions(SzLogLevel.TRACE, SzLogFormat.DEFAULT), raw),
+                    SzLogging.registerCallback(SzLogCallbackOptions(SzLogLevel.TRACE, SzLogFormat.LEGACY), legacy),
+                    SzLogging.registerCallback(SzLogCallbackOptions(SzLogLevel.TRACE, SzLogFormat.JSONL), jsonl),
+                    SzLogging.registerCallback(SzLogCallbackOptions(SzLogLevel.TRACE, SzLogFormat.DEFAULT), raw),
                 )
             fixture.emitError("formats")
             registrations.forEach { it.close() }
@@ -216,8 +245,8 @@ class SzLoggingTest {
         LoggingFixture().use { fixture ->
             val critical = LogCollector()
             val error = LogCollector()
-            fixture.logging.registerCallback(SzLogLevel.CRITICAL, critical).use {
-                fixture.logging.registerCallback(SzLogLevel.ERROR, error).use {
+            SzLogging.registerCallback(SzLogLevel.CRITICAL, critical).use {
+                SzLogging.registerCallback(SzLogLevel.ERROR, error).use {
                     fixture.emitError("filtered")
                 }
             }
@@ -231,7 +260,7 @@ class SzLoggingTest {
     fun `test_unregister stops delivery, is idempotent and runs on close`() {
         LoggingFixture().use { fixture ->
             val collector = LogCollector()
-            val registration = fixture.logging.registerCallback(SzLogLevel.TRACE, collector)
+            val registration = SzLogging.registerCallback(SzLogLevel.TRACE, collector)
             assertTrue(registration.isRegistered)
             fixture.emitError("unregister-1")
             registration.unregister()
@@ -244,8 +273,8 @@ class SzLoggingTest {
 
             // A second TRACE sink keeps native logging TRACE while the scoped one is closed.
             val released = LogCollector()
-            fixture.logging.registerCallback(SzLogLevel.TRACE, collector).use {
-                fixture.logging.registerCallback(SzLogLevel.TRACE, released).use { scoped ->
+            SzLogging.registerCallback(SzLogLevel.TRACE, collector).use {
+                SzLogging.registerCallback(SzLogLevel.TRACE, released).use { scoped ->
                     fixture.emitError("released-1")
                     assertTrue(scoped.isRegistered)
                 }
@@ -265,7 +294,7 @@ class SzLoggingTest {
             // Stays registered for the rest of the process. CRITICAL lowers nothing (the native
             // default is ERROR), and it counts only while this test runs.
             val registration =
-                fixture.logging.registerCallback(SzLogLevel.CRITICAL) { record ->
+                SzLogging.registerCallback(SzLogLevel.CRITICAL) { record ->
                     if (armed.get() && DATABASE_FAILURE in record.message) delivered.incrementAndGet()
                 }
             registration.leak()
@@ -282,7 +311,6 @@ class SzLoggingTest {
     @Test
     fun `test_insideCallback refuses sink changes, SDK calls, and defers unregistration`() {
         LoggingFixture().use { fixture ->
-            val logging = fixture.logging
             val outcomes = Collections.synchronizedList(mutableListOf<String>())
             val handle = AtomicReference<SzLogRegistration?>()
             val environment = AtomicReference<SzCoreEnvironment?>()
@@ -304,15 +332,15 @@ class SzLoggingTest {
             // ERROR, the native default: a registration released inside its callback stays
             // registered natively for the process, so a lower level would stay in effect.
             val registration =
-                logging.registerCallback(SzLogLevel.ERROR) { record ->
+                SzLogging.registerCallback(SzLogLevel.ERROR) { record ->
                     if ("inside-callback" !in record.message) return@registerCallback
                     invocations.incrementAndGet()
-                    attempt("register") { logging.registerCallback(SzLogLevel.ERROR) { } }
-                    attempt("defaultCallback") { logging.setDefaultCallback(SzLogCallbackOptions(SzLogLevel.ERROR)) { } }
-                    attempt("output") { logging.setDefaultOutput(SzLogOutput.File(path)) }
-                    attempt("format") { logging.setDefaultFormat(SzLogFormat.JSONL) }
-                    attempt("level") { logging.setDefaultLogLevel(SzLogLevel.ERROR) }
-                    attempt("effective") { logging.getEffectiveLogLevel() }
+                    attempt("register") { SzLogging.registerCallback(SzLogLevel.ERROR) { } }
+                    attempt("defaultCallback") { SzLogging.setDefaultCallback(SzLogCallbackOptions(SzLogLevel.ERROR)) { } }
+                    attempt("output") { SzLogging.setDefaultOutput(SzLogOutput.File(path)) }
+                    attempt("format") { SzLogging.setDefaultFormat(SzLogFormat.JSONL) }
+                    attempt("level") { SzLogging.setDefaultLogLevel(SzLogLevel.ERROR) }
+                    attempt("effective") { SzLogging.getEffectiveLogLevel() }
                     attempt("sdk") { environment.get()!!.getProduct() }
                     handle.get()!!.unregister()
                 }
@@ -330,7 +358,7 @@ class SzLoggingTest {
             assertFalse(registration.isRegistered)
             registration.unregister()
             val later = LogCollector()
-            logging.registerCallback(SzLogLevel.ERROR, later).use { fixture.emitError("inside-callback-later") }
+            SzLogging.registerCallback(SzLogLevel.ERROR, later).use { fixture.emitError("inside-callback-later") }
             val refused = "${SzConfigurationException::class.simpleName}:Cannot"
             assertEquals(
                 listOf(
@@ -356,7 +384,7 @@ class SzLoggingTest {
         LoggingFixture().use { fixture ->
             val uncaught = Collections.synchronizedList(mutableListOf<Pair<Thread, Throwable>>())
             val delivered = AtomicInteger()
-            fixture.logging
+            SzLogging
                 .registerCallback(SzLogLevel.TRACE) { record ->
                     if ("throwing" in record.message) {
                         delivered.incrementAndGet()
@@ -381,12 +409,12 @@ class SzLoggingTest {
     fun `test_setDefaultCallback replaces the default sink until the output changes`() {
         LoggingFixture().use { fixture ->
             val bare = LogCollector()
-            fixture.logging.setDefaultCallback(SzLogCallbackOptions(SzLogLevel.TRACE), bare)
+            SzLogging.setDefaultCallback(SzLogCallbackOptions(SzLogLevel.TRACE), bare)
             fixture.emitError("default-bare")
             val legacy = LogCollector()
-            fixture.logging.setDefaultCallback(SzLogCallbackOptions(SzLogLevel.TRACE, SzLogFormat.LEGACY), legacy)
+            SzLogging.setDefaultCallback(SzLogCallbackOptions(SzLogLevel.TRACE, SzLogFormat.LEGACY), legacy)
             fixture.emitError("default-legacy")
-            fixture.logging.setDefaultOutput(SzLogOutput.Null)
+            SzLogging.setDefaultOutput(SzLogOutput.Null)
             fixture.emitError("default-replaced")
 
             val bareRecord = bare.matching("default-bare").single()
@@ -402,26 +430,25 @@ class SzLoggingTest {
     @Test
     fun `test_defaultOutputFile writes the format set, and an output change truncates`() {
         LoggingFixture().use { fixture ->
-            val logging = fixture.logging
             val file = fixture.directory.resolve("missing/nested/sz.log")
-            logging.setDefaultOutput(SzLogOutput.File(file.path))
+            SzLogging.setDefaultOutput(SzLogOutput.File(file.path))
             assertTrue(file.isFile, "parent directories are created")
-            logging.setDefaultFormat(SzLogFormat.JSONL)
-            logging.setDefaultLogLevel(SzLogLevel.TRACE)
+            SzLogging.setDefaultFormat(SzLogFormat.JSONL)
+            SzLogging.setDefaultLogLevel(SzLogLevel.TRACE)
             fixture.emitError("file-jsonl")
-            logging.setDefaultOutput(SzLogOutput.Null) // flushes and closes
+            SzLogging.setDefaultOutput(SzLogOutput.Null) // flushes and closes
 
             val line = file.readLines().first { "file-jsonl" in it }
             assertEquals("error", parseJson(line).getValue("severity").jsonPrimitive.content, line)
 
             // Setting the output again truncates the file. (Senzing 4.5.0 also resets the format
             // to legacy; newer runtimes keep it, so set it.)
-            logging.setDefaultOutput(SzLogOutput.File(file.path))
-            logging.setDefaultFormat(SzLogFormat.LEGACY)
+            SzLogging.setDefaultOutput(SzLogOutput.File(file.path))
+            SzLogging.setDefaultFormat(SzLogFormat.LEGACY)
             fixture.emitError("file-legacy")
-            logging.setDefaultOutput(SzLogOutput.Stdout)
-            logging.setDefaultOutput(SzLogOutput.Stderr)
-            logging.setDefaultOutput(SzLogOutput.Null)
+            SzLogging.setDefaultOutput(SzLogOutput.Stdout)
+            SzLogging.setDefaultOutput(SzLogOutput.Stderr)
+            SzLogging.setDefaultOutput(SzLogOutput.Null)
             val text = file.readText()
             assertFalse("file-jsonl" in text, text)
             val legacy = text.lines().first { "file-legacy" in it }
@@ -432,33 +459,31 @@ class SzLoggingTest {
     @Test
     fun `test_defaultOutputFile rejects unusable paths before native`() {
         LoggingFixture().use { fixture ->
-            val logging = fixture.logging
-            assertFailsWith<SzBadInputException> { logging.setDefaultOutput(SzLogOutput.File("")) }
-            assertFailsWith<SzBadInputException> { logging.setDefaultOutput(SzLogOutput.File("a\u0000b.log")) }
-            val error = assertFailsWith<SzBadInputException> { logging.setDefaultOutput(SzLogOutput.File(fixture.unopenablePath("bad"))) }
+            assertFailsWith<SzBadInputException> { SzLogging.setDefaultOutput(SzLogOutput.File("")) }
+            assertFailsWith<SzBadInputException> { SzLogging.setDefaultOutput(SzLogOutput.File("a\u0000b.log")) }
+            val error = assertFailsWith<SzBadInputException> { SzLogging.setDefaultOutput(SzLogOutput.File(fixture.unopenablePath("bad"))) }
             assertTrue(error.message.contains("bad.log"), error.message)
-            assertFailsWith<SzBadInputException> { logging.setDefaultOutput(SzLogOutput.File(fixture.directory.path)) }
+            assertFailsWith<SzBadInputException> { SzLogging.setDefaultOutput(SzLogOutput.File(fixture.directory.path)) }
         }
     }
 
     @Test
     fun `test_effectiveLogLevel follows the default level and registered callbacks`() {
         LoggingFixture().use { fixture ->
-            val logging = fixture.logging
-            logging.setDefaultLogLevel(SzLogLevel.WARN)
-            assertEquals(SzLogLevel.WARN, logging.getEffectiveLogLevel())
-            logging.setDefaultLogLevel(SzLogLevel.OFF)
+            SzLogging.setDefaultLogLevel(SzLogLevel.WARN)
+            assertEquals(SzLogLevel.WARN, SzLogging.getEffectiveLogLevel())
+            SzLogging.setDefaultLogLevel(SzLogLevel.OFF)
             // At most ERROR: test_leak's and test_insideCallback's callbacks stay registered
             // natively, at CRITICAL and ERROR.
-            assertTrue(logging.getEffectiveLogLevel() >= SzLogLevel.ERROR, logging.getEffectiveLogLevel().name)
+            assertTrue(SzLogging.getEffectiveLogLevel() >= SzLogLevel.ERROR, SzLogging.getEffectiveLogLevel().name)
 
-            logging.registerCallback(SzLogLevel.DEBUG) { }.use {
-                assertEquals(SzLogLevel.DEBUG, logging.getEffectiveLogLevel(), "lowered to the callback's level")
-                logging.setDefaultLogLevel(SzLogLevel.ERROR)
-                assertEquals(SzLogLevel.DEBUG, logging.getEffectiveLogLevel(), "kept for the callback")
+            SzLogging.registerCallback(SzLogLevel.DEBUG) { }.use {
+                assertEquals(SzLogLevel.DEBUG, SzLogging.getEffectiveLogLevel(), "lowered to the callback's level")
+                SzLogging.setDefaultLogLevel(SzLogLevel.ERROR)
+                assertEquals(SzLogLevel.DEBUG, SzLogging.getEffectiveLogLevel(), "kept for the callback")
             }
-            logging.setDefaultLogLevel(SzLogLevel.ERROR)
-            assertEquals(SzLogLevel.ERROR, logging.getEffectiveLogLevel())
+            SzLogging.setDefaultLogLevel(SzLogLevel.ERROR)
+            assertEquals(SzLogLevel.ERROR, SzLogging.getEffectiveLogLevel())
         }
     }
 
@@ -466,7 +491,7 @@ class SzLoggingTest {
     fun `test_a TRACE callback registered before creation receives the init trace`() {
         LoggingFixture().use { fixture ->
             val collector = LogCollector()
-            fixture.logging.registerCallback(SzLogLevel.TRACE, collector).use {
+            SzLogging.registerCallback(SzLogLevel.TRACE, collector).use {
                 val repository = TestRepository()
                 try {
                     SzCoreEnvironment(instanceName = "logging-trace", settings = repository.settings).close()

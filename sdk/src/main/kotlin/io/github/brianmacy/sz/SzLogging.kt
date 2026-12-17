@@ -1,5 +1,13 @@
 package io.github.brianmacy.sz
 
+import io.github.brianmacy.sz.core.CoreLogRegistration
+import io.github.brianmacy.sz.core.LogCallbackDepth
+import io.github.brianmacy.sz.core.LogSink
+import io.github.brianmacy.sz.internal.Native
+import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
+
 /** The severity of a Senzing log message, in increasing order (native `SzLogLevel`). */
 public enum class SzLogLevel {
     TRACE,
@@ -146,40 +154,89 @@ public interface SzLogRegistration : AutoCloseable {
 }
 
 /**
- * The process-wide Senzing log controls, mirroring the C# `SzLogging` interface.
+ * The process-wide Senzing log controls, over the native `libSzLogging` API (through
+ * sz-rust-sdk). Mirrors the C++ and Rust SDKs' static `SzLogging`.
  *
- * Logging is not tied to an [SzEnvironment]'s lifetime. Changing a sink (registering a
- * callback, or setting the default callback, output or format) from inside a log callback
- * throws [SzConfigurationException].
+ * Logging is process-global native state, independent of every [SzEnvironment]: there is no
+ * logging instance to create, keep alive or destroy. Configure it before, during or after an
+ * environment's life (an environment uses whatever is configured), and register or unregister
+ * callbacks in any order relative to the environment; a [SzLogRegistration] and an environment
+ * never have to outlive each other. Registering before creating an environment captures its
+ * initialization messages.
+ *
+ * Changing a sink (registering a callback, or setting the default callback, output or format)
+ * from inside a log callback throws [SzConfigurationException].
  */
-public interface SzLogging {
+public object SzLogging {
     /** Registers a callback for messages from every thread. */
+    @JvmStatic
     public fun registerCallback(
         options: SzLogCallbackOptions,
         callback: SzLogCallback,
-    ): SzLogRegistration
+    ): SzLogRegistration {
+        LogCallbackDepth.refuseInside("registering a log callback")
+        val sink = LogSink(callback)
+        val handle = Native.logRegister(options.minLevel.ordinal, options.format.ordinal, sink)
+        return CoreLogRegistration(handle, sink)
+    }
 
     /** Registers a callback for messages at [minLevel] and above, in [SzLogFormat.BARE]. */
+    @JvmStatic
     public fun registerCallback(
         minLevel: SzLogLevel,
         callback: SzLogCallback,
     ): SzLogRegistration = registerCallback(SzLogCallbackOptions(minLevel), callback)
 
     /** Replaces the default sink with a callback, for the rest of the process. */
+    @JvmStatic
     public fun setDefaultCallback(
         options: SzLogCallbackOptions,
         callback: SzLogCallback,
-    )
+    ) {
+        LogCallbackDepth.refuseInside("setDefaultCallback")
+        Native.logSetDefaultCallback(options.minLevel.ordinal, options.format.ordinal, LogSink(callback))
+    }
 
     /** Replaces the default sink with an output. */
-    public fun setDefaultOutput(output: SzLogOutput)
+    @JvmStatic
+    public fun setDefaultOutput(output: SzLogOutput) {
+        LogCallbackDepth.refuseInside("setDefaultOutput")
+        val path = output.path?.let(::writableLogFile)
+        Native.logSetDefaultOutput(output.outputType.ordinal, path)
+    }
 
     /** Sets the default sink's message layout. */
-    public fun setDefaultFormat(format: SzLogFormat)
+    @JvmStatic
+    public fun setDefaultFormat(format: SzLogFormat) {
+        LogCallbackDepth.refuseInside("setDefaultFormat")
+        Native.logSetDefaultFormat(format.ordinal)
+    }
 
     /** Sets the default sink's minimum level. */
-    public fun setDefaultLogLevel(level: SzLogLevel)
+    @JvmStatic
+    public fun setDefaultLogLevel(level: SzLogLevel) {
+        Native.logSetDefaultLevel(level.ordinal)
+    }
 
     /** The lowest level any sink receives. */
-    public fun getEffectiveLogLevel(): SzLogLevel
+    @JvmStatic
+    public fun getEffectiveLogLevel(): SzLogLevel = SzLogLevel.entries[Native.logEffectiveLevel()]
+
+    /**
+     * Validates a log file path: creates its parent directories and opens it for appending,
+     * so an unusable path is reported instead of native silently dropping output.
+     */
+    private fun writableLogFile(path: String): String {
+        if (path.isEmpty() || '\u0000' in path) {
+            throw SzBadInputException("Log file path must be non-empty and contain no NUL: \"$path\"")
+        }
+        val file = File(path)
+        file.absoluteFile.parentFile?.mkdirs()
+        try {
+            FileOutputStream(file, true).close()
+        } catch (e: IOException) {
+            throw SzBadInputException("Cannot open log file \"$path\" for appending: ${e.message}")
+        }
+        return path
+    }
 }
