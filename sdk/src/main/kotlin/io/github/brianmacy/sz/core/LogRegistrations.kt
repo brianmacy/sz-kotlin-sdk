@@ -136,13 +136,22 @@ internal fun registerLogSink(
     return CoreLogRegistration(handle, sink.active)
 }
 
-/** A [SzLogCapture] over a thread-local registration whose callback is [buffer]. */
+/**
+ * A [SzLogCapture] over a thread-local registration whose callback is [buffer].
+ *
+ * [finish] runs the unregister and the take under [lock], so a concurrent [finish] cannot take a
+ * partial buffer while the first waits for an in-flight invocation. The callback takes only the
+ * buffer's own lock, never [lock], so waiting for it under [lock] cannot deadlock.
+ */
 internal class CoreLogCapture(
     private val registration: SzLogRegistration,
     private val buffer: LogRecordBuffer,
 ) : SzLogCapture {
-    override fun finish(): List<SzLogRecord> {
-        registration.unregister()
-        return buffer.take()
-    }
+    private val lock = Any()
+
+    override fun finish(): List<SzLogRecord> =
+        synchronized(lock) {
+            registration.unregister()
+            buffer.take()
+        }
 }

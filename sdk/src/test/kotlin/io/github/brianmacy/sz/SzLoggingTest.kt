@@ -1,7 +1,10 @@
 package io.github.brianmacy.sz
 
+import io.github.brianmacy.sz.core.CoreLogCapture
+import io.github.brianmacy.sz.core.LogRecordBuffer
 import io.github.brianmacy.sz.core.LogSink
 import io.github.brianmacy.sz.core.SzCoreEnvironment
+import io.github.brianmacy.sz.core.registerLogSink
 import io.github.brianmacy.sz.internal.Native
 import io.github.brianmacy.sz.internal.NativeLogSink
 import io.github.brianmacy.sz.testsupport.SenzingRuntime
@@ -787,6 +790,82 @@ class SzLoggingTest {
     }
 
     @Test
+    fun `test_unregister outside a callback waits for an invocation in flight on another thread`() {
+        LoggingFixture().use { fixture ->
+            val entered = CountDownLatch(1)
+            val proceed = CountDownLatch(1)
+            val invocationDone = AtomicBoolean()
+            val calls = AtomicInteger()
+            val (registration, _) =
+                registerProbe("wait-x", calls) {
+                    entered.countDown()
+                    proceed.await(WAIT_SECONDS, TimeUnit.SECONDS)
+                    invocationDone.set(true)
+                }
+            val x = thread { fixture.emitError("wait-x") }
+            try {
+                assertTrue(entered.await(WAIT_SECONDS, TimeUnit.SECONDS), "the probe is in flight on X")
+                val returnedAfterInvocation = AtomicReference<Boolean?>()
+                val y =
+                    thread {
+                        registration.unregister()
+                        returnedAfterInvocation.set(invocationDone.get())
+                    }
+                y.join(BLOCKED_MILLIS)
+                assertTrue(y.isAlive, "unregister on Y waits for X's invocation")
+                proceed.countDown()
+                y.join(TimeUnit.SECONDS.toMillis(WAIT_SECONDS))
+                assertFalse(y.isAlive, "unregister returns once X's invocation does")
+                assertEquals(true, returnedAfterInvocation.get())
+            } finally {
+                proceed.countDown()
+                x.join()
+            }
+            assertEquals(1, calls.get())
+        }
+    }
+
+    @Test
+    fun `test_captureFinish called concurrently returns every record to one caller`() {
+        LoggingFixture().use { fixture ->
+            // A capture whose callback, on thread X, records "before", blocks, then records
+            // "after": a finish that does not wait for X would split the two.
+            val buffer = LogRecordBuffer()
+            val entered = CountDownLatch(1)
+            val proceed = CountDownLatch(1)
+            val registration =
+                registerLogSink(SzLogCallbackOptions(SzLogLevel.ERROR), threadLocal = false) { record ->
+                    if ("finish-race" in record.message) {
+                        buffer(record.copy(message = "before"))
+                        entered.countDown()
+                        proceed.await(WAIT_SECONDS, TimeUnit.SECONDS)
+                        buffer(record.copy(message = "after"))
+                    }
+                }
+            val capture = CoreLogCapture(registration, buffer)
+            val x = thread { fixture.emitError("finish-race") }
+            val results = Collections.synchronizedList(mutableListOf<List<String>>())
+            try {
+                assertTrue(entered.await(WAIT_SECONDS, TimeUnit.SECONDS), "the capture is in flight on X")
+                val first = thread { results += capture.finish().map { it.message } }
+                // The first finish is inside its unregister, waiting for X.
+                while (registration.isRegistered) Thread.sleep(1)
+                val second = thread { results += capture.finish().map { it.message } }
+                second.join(BLOCKED_MILLIS)
+                proceed.countDown()
+                for (finisher in listOf(first, second)) {
+                    finisher.join(TimeUnit.SECONDS.toMillis(WAIT_SECONDS))
+                    assertFalse(finisher.isAlive)
+                }
+            } finally {
+                proceed.countDown()
+                x.join()
+            }
+            assertEquals(setOf(listOf("before", "after"), emptyList()), results.toSet(), results.toString())
+        }
+    }
+
+    @Test
     fun `test_unregister inside its own callback releases it when the call returns`() {
         LoggingFixture().use { fixture ->
             val own = AtomicReference<SzLogRegistration?>()
@@ -872,6 +951,9 @@ class SzLoggingTest {
 
         /** How long a test waits for another thread. */
         const val WAIT_SECONDS = 10L
+
+        /** How long a thread that should stay blocked is watched. */
+        const val BLOCKED_MILLIS = 300L
 
         /** Allowed clock difference between the JVM and native timestamps. */
         val SKEW: Duration = Duration.ofSeconds(5)

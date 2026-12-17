@@ -186,14 +186,18 @@ public data class SzLogRecord(
 
 /**
  * Receives log records. Called on the thread that logged, possibly inside an SDK call, and
- * concurrently across threads: it must not call the engine (such calls fail) and should return
- * quickly. It may call any [SzLogging] function and any [SzLogRegistration] method. An exception
+ * concurrently across threads: it must not call the engine (such a call throws inside an SDK call
+ * on the same thread; elsewhere, such as on a session's background thread, it can deadlock) and
+ * should return quickly. It may call any [SzLogging] function and any [SzLogRegistration] method. An exception
  * it throws goes to that thread's uncaught-exception handler.
  */
 public typealias SzLogCallback = (SzLogRecord) -> Unit
 
 /**
  * A log callback registration; [close] unregisters it, so it works with `use`.
+ *
+ * A registration lives until [close] or [unregister]: garbage collection never unregisters it,
+ * so a dropped handle keeps the callback registered for the rest of the process (as [leak]).
  *
  * Native owns the end of the callback's life: it releases the callback (and everything it
  * captured) exactly once, after the registration is removed and no invocation of it is in
@@ -214,8 +218,8 @@ public interface SzLogRegistration : AutoCloseable {
      * at once; native releases the callback when its last in-flight invocation returns, on the
      * thread that finishes it.
      *
-     * Once process exit has started native refuses: the registration stays (threads logging
-     * during exit may still call it) and the callback is never released.
+     * Once process exit has started, delivery still stops, but native refuses the unregister:
+     * the native registration and the callback are never released.
      */
     public fun unregister()
 
@@ -246,14 +250,18 @@ public interface SzLogRegistration : AutoCloseable {
 
 /**
  * The records logged on the thread that created it ([SzLogging.captureThreadLogs]), collected
- * until [finish]; [close] ends the capture and discards them.
+ * until [finish]; [close] ends the capture and discards them. Garbage collection never ends a
+ * capture: it lives until [finish] or [close].
  *
  * It is one thread-local registration whose callback owns the buffer. Work the engine does on
  * its own threads is not captured, nor are calls made through [SzAsyncEngine] (its own worker
  * threads) or after a coroutine resumes on another thread.
  */
 public interface SzLogCapture : AutoCloseable {
-    /** Unregisters, then returns everything captured. A second call returns an empty list. */
+    /**
+     * Unregisters, then returns everything captured. Concurrent and later calls return an empty
+     * list: the first call waits for any invocation in flight and returns its records too.
+     */
     public fun finish(): List<SzLogRecord>
 
     /** Ends the capture, discarding what it collected ([finish]). */

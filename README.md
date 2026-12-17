@@ -207,7 +207,9 @@ default getters `getDefaultOutput`, `getDefaultFormat`, `getDefaultLogLevel`.
 
 `unregister()` outside a callback waits for the callback's in-flight calls on
 other threads, so never unregister while holding a lock the callback takes:
-that deadlocks. Inside a callback it returns at once.
+that deadlocks. Inside a callback it returns at once. A registration or capture
+lives until `close()` / `unregister()` (or `finish()`): garbage collection never
+unregisters it.
 
 ## Examples
 
