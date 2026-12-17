@@ -40,7 +40,6 @@ same; members use Kotlin naming. Its shape matches sz-swift-sdk.
 | `Destroy()` | `destroy()`, `close()` |
 | `IsDestroyed()` | `isDestroyed` |
 | `SzCoreEnvironment.GetActiveInstance()` | `SzCoreEnvironment.getActiveInstance()` |
-| `GetLogging()` (C++/Rust SDKs) | `getLogging()` |
 
 The builder's `configId` starts the engine and the diagnostic with that
 registered configuration (`Sz_initWithConfigID`, `SzDiagnostic_initWithConfigID`),
@@ -116,11 +115,18 @@ the engine and, when started, the diagnostic.
 ## SzLogging
 
 The C# SDK has no logging API. `SzLogging` follows the Senzing C++ and Rust
-SDKs over the 4.5 `libSzLogging.h` C API (through sz-rust-sdk).
+SDKs over the 4.5 `libSzLogging.h` C API (through sz-rust-sdk). Logging is
+process-global native state, independent of the environment: `SzLogging` is an
+`object` whose functions are static for Java callers (`@JvmStatic`), as Rust's
+`SzLogging::register_callback(..)` are associated functions. There is no
+logging accessor on the environment. On 4.5 the sink changes (registering,
+unregistering, the default callback, output and format) are not synchronized
+with logging threads: make them before the first engine initialization or after
+`destroy()`; the level may change at any time.
 
 | C++ SDK | Kotlin |
 |---|---|
-| `SzCoreLogging::GetInstance()` | `SzCoreLogging` (an `object`) |
+| `SzLogging::` (static); Rust `SzLogging::` | `SzLogging` (an `object`) |
 | `RegisterCallback(options, callback)` | `registerCallback(options, callback)`, `registerCallback(minLevel, callback)` |
 | `SetDefaultCallback(options, callback)` | `setDefaultCallback(options, callback)` |
 | `SetDefaultOutput(output)` | `setDefaultOutput(output)` |

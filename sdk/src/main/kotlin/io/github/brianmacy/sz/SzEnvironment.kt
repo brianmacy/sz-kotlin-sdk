@@ -8,6 +8,8 @@ package io.github.brianmacy.sz
  * on later calls. After [destroy] every subsystem method throws
  * [SzEnvironmentDestroyedException]. [io.github.brianmacy.sz.core.SzCoreEnvironment] is the
  * implementation over the native engine. [close] destroys, so an environment works with `use`.
+ *
+ * Logging is not part of the environment: [SzLogging] is process-wide and needs none.
  */
 public interface SzEnvironment : AutoCloseable {
     /** Returns the product subsystem (version and license information). */
@@ -21,15 +23,6 @@ public interface SzEnvironment : AutoCloseable {
 
     /** Returns the diagnostic subsystem. */
     public fun getDiagnostic(): SzDiagnostic
-
-    /**
-     * Returns the process-wide logging controls.
-     *
-     * Logging is not tied to the environment's lifetime: it works before the first subsystem
-     * is initialized and after [destroy], so log callbacks can be installed before the engine
-     * starts.
-     */
-    public fun getLogging(): SzLogging
 
     /** Returns the ID of the configuration the engine is using. */
     public fun getActiveConfigId(): Long
