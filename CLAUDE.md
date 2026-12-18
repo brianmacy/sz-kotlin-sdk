@@ -68,8 +68,14 @@ take `$CARGO`, else the first `cargo` on the build's PATH.
   dispatcher's shared pool: the engine keeps working state per OS thread.
   Every `SzEngine` method needs a `suspend` counterpart (a test checks).
 - **`SzLogging` is a process-wide `object`**, independent of the environment
-  (no `getLogging()`, no lifetime or ordering rule). Sink changes inside a
-  callback throw `SzConfigurationException`.
+  (no `getLogging()`, no lifetime or ordering rule). Every logging call is
+  allowed at any time from any thread, also inside a callback (v5). Native
+  releases each callback through sz-rust-sdk's release hook, possibly on the
+  thread that finishes its last invocation (the JNI global reference's drop
+  attaches that thread). A registration's handle is freed exactly once, under
+  its lock; the lock is never held across the native unregister. Unregistering
+  outside a callback waits for in-flight invocations: doing it while holding a
+  lock the callback takes deadlocks.
 - **Adding a native method**: an `external fun` in `internal/Native.kt` and a
   `Java_io_github_brianmacy_sz_internal_Native_<name>` in `native/src`; the
   JNI symbols test checks both directions.

@@ -196,6 +196,21 @@ SzLogging.registerCallback(SzLogLevel.WARN) { record -> println("[${record.level
 }
 ```
 
+Every logging call may be made from any thread at any time, including from
+inside a callback (register, unregister, change levels, replace the default
+output). Each record carries its UTC `timestamp`, the OS `threadId` and the
+`session` it was logged for (null for a process-level line). Also:
+`registerThreadLocalCallback` (only the calling thread),
+`captureThreadLogs(level)` / `finish()` (collect this thread's records),
+`registration.setLevel` / `getLevel`, `SzLogOutput.appendFile(path)`, and the
+default getters `getDefaultOutput`, `getDefaultFormat`, `getDefaultLogLevel`.
+
+`unregister()` outside a callback waits for the callback's in-flight calls on
+other threads, so never unregister while holding a lock the callback takes:
+that deadlocks. Inside a callback it returns at once. A registration or capture
+lives until `close()` / `unregister()` (or `finish()`): garbage collection never
+unregisters it.
+
 ## Examples
 
 | Task | Shows |

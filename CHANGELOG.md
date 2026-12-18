@@ -53,8 +53,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `SzCoreEnvironment` drops `verboseLogging` (constructor, property and
   builder); register a logging callback or call `setDefaultLogLevel` before
   creating the environment to see engine trace output.
-- Logging runs on the v5 `libSzLogging` API; the SDK keeps its own refusal of
-  sink changes inside a callback.
+- Logging runs on the v5 `libSzLogging` API. Every logging call is now allowed
+  from inside a callback, as in sz-rust-sdk v5: registering, setting the
+  default callback, output or format no longer throw `SzConfigurationException`
+  there, and `unregister()` inside a callback unregisters natively (native
+  releases the callback when its last in-flight invocation returns) instead of
+  leaving the native registration for the process. Outside a callback
+  `unregister()` waits for in-flight invocations, and the callback is
+  collectable when it returns; the registration object no longer references
+  it.
+- `SzLogOutputType` adds `CALLBACK` and `FILE_APPEND`; `SzLogOutput.File` takes
+  `append` (default `false`).
+- `NativeLogSink.deliver` carries the record's timestamp, thread id and
+  session; `Native.logRegister` takes the scope.
+- `native/Cargo.lock`: serde_json 1.0.157 and serde 1.0.230 (RUSTSEC-2026-0649,
+  RUSTSEC-2026-0650, RUSTSEC-2026-0659; serde 1.0.229 was yanked).
 - **Logging is independent of the environment.** `SzLogging` is now a static
   `object` (its functions are `@JvmStatic` for Java callers) instead of an
   interface reached through `SzEnvironment.getLogging()`: logging is
@@ -76,6 +89,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   call).
 
 ### Added
+
+- The rest of the v5 logging surface of sz-rust-sdk v5 (`e5fe239`):
+  `SzLogging.registerThreadLocalCallback`, `captureThreadLogs` (`SzLogCapture`),
+  `getDefaultOutput` / `getDefaultFormat` / `getDefaultLogLevel`,
+  `SzLogOutput.appendFile(path)` and `SzLogOutput.Callback` (get-only),
+  `SzLogRegistration.setLevel` / `getLevel`, and `SzLogRecord.timestamp`,
+  `timestampNs`, `threadId` and `session`.
 
 - The Kotlin SDK at parity with sz-swift-sdk: `SzCoreEnvironment`, `SzEngine`,
   `SzConfigManager`, `SzConfig`, `SzDiagnostic`, `SzProduct` and `SzLogging`
