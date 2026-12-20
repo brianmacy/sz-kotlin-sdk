@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-20
+
 ### Added
 
 - The Kotlin SDK at parity with sz-swift-sdk: `SzCoreEnvironment`, `SzEngine`,
@@ -72,3 +74,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   not `DEFAULT` (native v5 fixes that race).
 - `native/Cargo.lock`: serde_json 1.0.154 -> 1.0.157 (RUSTSEC-2026-0649,
   -0650, -0659) and serde 1.0.229 (yanked) -> 1.0.230.
+
+[Unreleased]: https://github.com/brianmacy/sz-kotlin-sdk/compare/0.1.0...HEAD
+[0.1.0]: https://github.com/brianmacy/sz-kotlin-sdk/releases/tag/0.1.0
